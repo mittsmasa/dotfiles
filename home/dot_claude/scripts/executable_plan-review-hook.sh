@@ -127,9 +127,13 @@ REVIEWER_TIMEOUT="${PLAN_REVIEW_REVIEWER_TIMEOUT:-300}"
 APPLIER_TIMEOUT="${PLAN_REVIEW_APPLIER_TIMEOUT:-300}"
 PLAN_FILE="$WORKFLOW_DIR/plan.md"
 RESEARCH_FILE="$WORKFLOW_DIR/research.md"
+# design reviewer が呼び出し元を辿る checkout。task dir がリポジトリ内ならそのルート、
+# ~/.claude/workflow/ 型なら hook 起動時の cwd のルート。どちらも無ければ空（「なし」として渡す）。
+CHECKOUT_ROOT=$(git -C "$WORKFLOW_DIR" rev-parse --show-toplevel 2>/dev/null \
+  || git rev-parse --show-toplevel 2>/dev/null || true)
 MVP_STANCE_FILE="$PROMPTS_DIR/_mvp-stance.md"
 
-REVIEWERS=(simplicity correctness verifiability security)
+REVIEWERS=(simplicity correctness verifiability security design)
 
 # レビュア状態を保持する擬似連想配列:
 #   STATUS_<reviewer>  = ok | skipped
