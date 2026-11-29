@@ -12,7 +12,9 @@
 | Scott Hurff UI Stack | 本文 |
 | Vercel Web Interface Guidelines https://github.com/vercel-labs/web-interface-guidelines | README と AGENTS.md |
 | Rauno Freiberg Invisible Details https://rauno.me/craft/interaction-design | 本文 |
+| Vercel web-design-guidelines skill https://github.com/vercel-labs/agent-skills/tree/main/skills/web-design-guidelines | SKILL.md と references/command.md（web-interface-guidelines 434b7f9 の固定版）。2026-11-29 に比較 |
 | Emil Kowalski Great Animations / Good vs Great Animations / Agents with Taste | 本文 |
+| Emil Kowalski skills https://github.com/emilkowalski/skills | 全 md。主に emil-design-eng、review-animations、remove-animations、choreograph、gestures、apple-design、break-ui。2026-11-29 に比較。14 章の長さの目安はこの版の emil-design-eng による |
 | Bret Victor Magic Ink https://worrydream.com/MagicInk/ | 本文 |
 | オブジェクト指向UIデザイン（上野、藤井） | 書籍は目次のみ。上野学氏の記事 https://www.sociomedia.co.jp/7279 と https://www.sociomedia.co.jp/10241 |
 | Material UX Writing codelab | 本文 |

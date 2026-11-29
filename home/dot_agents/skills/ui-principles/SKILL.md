@@ -40,20 +40,20 @@ description: UI を設計するとき、またはレビューするときに使�
 | 章 | 原則 | 主な出典 |
 |---|---|---|
 | 0 | 地図: 実行の溝と評価の溝 | Norman |
-| 1 | いま何が起きているかを見せる | Norman, Nielsen #1 |
+| 1 | いま何が起きているかを見せる | Norman, Nielsen #1, Emil, Vercel |
 | 2 | 何ができるかを見せる | Norman（シグニファイア） |
-| 3 | 現実と対応させる | Norman（マッピング）, Nielsen #2 |
+| 3 | 現実と対応させる | Norman（マッピング）, Nielsen #2, Emil |
 | 4 | 期待どおりに動く | Norman（概念モデル）, Nielsen #4, Jakob の法則 |
 | 5 | 間違えにくくする | Norman（制約、スリップ）, Nielsen #5, Postel の法則 |
-| 6 | 引き返せるようにする | Nielsen #3 |
+| 6 | 引き返せるようにする | Nielsen #3, Vercel |
 | 7 | 間違いから立ち直らせる | Nielsen #9, Tognazzini, SmartHR |
-| 8 | 覚えさせない | Nielsen #6, Miller の法則 |
+| 8 | 覚えさせない | Nielsen #6, Miller の法則, Vercel |
 | 9 | 熟練者の近道、余計な情報、ヘルプ | Nielsen #7 #8 #10 |
-| 10 | 待たせ方 | Tognazzini, Doherty Threshold, Hurff, Vercel |
-| 11 | 画面の 5 つの状態 | Scott Hurff（UI Stack） |
-| 12 | 階層とまとまり | Refactoring UI, NN/g ゲシュタルト |
+| 10 | 待たせ方 | Tognazzini, Doherty Threshold, Hurff, Vercel, Emil |
+| 11 | 画面の 5 つの状態 | Scott Hurff（UI Stack）, Emil（break-ui） |
+| 12 | 階層とまとまり | Refactoring UI, NN/g ゲシュタルト, Emil |
 | 13 | 届きやすさと選ばせ方 | Fitts, Hick, Vercel, デジタル庁 |
 | 14 | 動き | Emil Kowalski, Rauno Freiberg, Vercel |
 | 15 | 何を見せるか | Bret Victor（Magic Ink） |
 | 16 | 名詞から組む | 上野学（オブジェクト指向 UI） |
-| 17 | 言葉 | Material, SmartHR, デジタル庁 |
+| 17 | 言葉 | Material, SmartHR, デジタル庁, Emil |
