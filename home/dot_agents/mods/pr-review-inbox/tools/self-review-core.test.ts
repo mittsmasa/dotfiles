@@ -29,14 +29,29 @@ test('a gh pr create that creates nothing is marked so', () => {
   expect(parsePrCreate('gh pr create --help')?.createsNothing).toBe(true)
 })
 
-test('other commands, and gh pr create behind a redirect or an unquoted subshell, are not read as one', () => {
+test('other commands, and gh pr create only as text, are not read as one', () => {
   expect(parsePrCreate('gh pr view 12')).toBe(undefined)
   expect(parsePrCreate('git status')).toBe(undefined)
   expect(parsePrCreate('cd app && gh pr view 12')).toBe(undefined)
-  expect(parsePrCreate('echo "gh pr create"')).toBe(undefined)
+  expect(parsePrCreate('echo "gh pr create" > note.txt')).toBe(undefined)
+  expect(parsePrCreate("echo '$(gh pr create)'")).toBe(undefined)
+  expect(parsePrCreate('cat <<EOF\ngh pr create\nEOF')).toBe(undefined)
+})
+
+test('a gh pr create with redirections, substitutions or a here-document is read with its flags', () => {
+  expect(parsePrCreate('gh pr create --base main > out.txt 2>&1')).toEqual({ base: 'main', cds: [], createsNothing: false })
+  expect(parsePrCreate('gh pr create &>/dev/null -B dev')).toEqual({ base: 'dev', cds: [], createsNothing: false })
   expect(parsePrCreate('gh pr create --body "$(cat body.md)" ')).toEqual({ cds: [], createsNothing: false })
-  expect(parsePrCreate('gh pr create --body $(cat body.md)')).toBe(undefined)
-  expect(parsePrCreate('gh pr create > out.txt')).toBe(undefined)
+  expect(parsePrCreate('gh pr create --body $(cat body.md) -B main')).toEqual({ base: 'main', cds: [], createsNothing: false })
+  expect(parsePrCreate("gh pr create -B main --body-file - <<'EOF'\nfix; it's (done)\nEOF")).toEqual({ base: 'main', cds: [], createsNothing: false })
+  expect(parsePrCreate('cat <<-END | gh pr create --body-file -\n\tbody\n\tEND')).toEqual({ cds: [], createsNothing: false })
+})
+
+test('a gh pr create inside a substitution or a subshell is read', () => {
+  expect(parsePrCreate('url=$(gh pr create -B main)')).toEqual({ base: 'main', cds: [], createsNothing: false })
+  expect(parsePrCreate('echo "made $(gh pr create)"')).toEqual({ cds: [], createsNothing: false })
+  expect(parsePrCreate('echo `gh pr create`')).toEqual({ cds: [], createsNothing: false })
+  expect(parsePrCreate('(cd app && gh pr create)')).toEqual({ cds: ['app'], createsNothing: false })
 })
 
 test('a gh pr create chained after other commands is read, with the cds typed before it', () => {
@@ -71,7 +86,12 @@ test('a line splits into its commands at each separator, quotes and backslashes 
   expect(shellCommands(`a && b || c; d | e & f\ng`)).toEqual([['a'], ['b'], ['c'], ['d'], ['e'], ['f'], ['g']])
   expect(shellCommands(`a "&& b" 'c; d'`)).toEqual([['a', '&& b', 'c; d']])
   expect(shellCommands(`a "b`)).toBe(undefined)
-  expect(shellCommands(`a > b`)).toBe(undefined)
+  expect(shellCommands(`a $(b`)).toBe(undefined)
+  expect(shellCommands(`a )`)).toBe(undefined)
+  expect(shellCommands(`a > b c 2>>d <e`)).toEqual([['a', 'c']])
+  expect(shellCommands(`a2>b`)).toEqual([['a2']])
+  expect(shellCommands(`a "x$(b "c")y" $((1 + 2))`)).toEqual([['b', 'c'], ['1', '+', '2'], [''], ['a', 'xy', '']])
+  expect(shellCommands(`a <<<word b`)).toEqual([['a', 'b']])
 })
 
 // ---- which repository ----

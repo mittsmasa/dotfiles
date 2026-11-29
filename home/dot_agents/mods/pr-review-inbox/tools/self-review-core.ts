@@ -18,53 +18,125 @@ export type PrCreate = {
 
 /**
  * The simple commands of a shell line, each as its words with quotes and
- * backslashes undone, split at `&&`, `||`, `;`, `|`, `&` and newlines outside
- * quotes. Undefined when the line redirects or opens a subshell outside quotes,
- * or leaves a quote open: the gate reads only commands it can split.
+ * backslashes undone, split at `&&`, `||`, `;`, `|`, `&` and newlines. The
+ * commands inside `$(...)`, `(...)` and backquotes come out as commands of
+ * their own, in and out of double quotes; a redirection drops its target and
+ * a here-document its body. Undefined when a quote or a substitution is left
+ * open, or a `)` closes nothing.
  */
 export function shellCommands(command: string): string[][] | undefined {
+  type Frame = { words: string[]; word: string; hasWord: boolean; quote?: "'" | '"'; closer?: ')' | '`'; dropNext: boolean }
   const commands: string[][] = []
-  let words: string[] = []
-  let word = ''
-  let hasWord = false
-  let quote: "'" | '"' | undefined
-  const endWord = () => {
-    if (hasWord) words.push(word)
-    word = ''
-    hasWord = false
+  const heredocs: { delimiter: string; tabs: boolean }[] = []
+  const open = (closer?: ')' | '`'): Frame => ({ words: [], word: '', hasWord: false, ...(closer ? { closer } : {}), dropNext: false })
+  const frames: Frame[] = [open()]
+  const top = () => frames[frames.length - 1] as Frame
+  const endWord = (frame: Frame) => {
+    if (frame.hasWord) {
+      if (frame.dropNext) frame.dropNext = false
+      else frame.words.push(frame.word)
+    }
+    frame.word = ''
+    frame.hasWord = false
   }
-  for (let i = 0; i < command.length; i++) {
+  const endCommand = (frame: Frame) => {
+    endWord(frame)
+    if (frame.words.length > 0) commands.push(frame.words)
+    frame.words = []
+  }
+  const close = () => {
+    endCommand(top())
+    frames.pop()
+    top().hasWord = true
+  }
+  let i = 0
+  const readDelimiter = () => {
+    let delimiter = ''
+    let quote: string | undefined
+    while (i < command.length && (command[i] === ' ' || command[i] === '\t')) i++
+    for (; i < command.length; i++) {
+      const char = command[i] as string
+      if (quote) {
+        if (char === quote) quote = undefined
+        else delimiter += char
+      } else if (char === "'" || char === '"') quote = char
+      else if (char === '\\') delimiter += command[++i] ?? ''
+      else if (' \t\n;&|<>()'.includes(char)) break
+      else delimiter += char
+    }
+    i--
+
+    return delimiter
+  }
+  const skipHeredocs = () => {
+    let at = i + 1
+    for (const { delimiter, tabs } of heredocs.splice(0)) {
+      while (at <= command.length) {
+        const end = command.indexOf('\n', at) < 0 ? command.length : command.indexOf('\n', at)
+        const line = command.slice(at, end)
+        at = end + 1
+        if ((tabs ? line.replace(/^\t+/, '') : line) === delimiter) break
+      }
+    }
+    i = at - 1
+  }
+  for (; i < command.length; i++) {
+    const frame = top()
     const char = command[i] as string
-    if (quote === "'") {
-      if (char === "'") quote = undefined
-      else word += char
-    } else if (quote === '"') {
-      if (char === '"') quote = undefined
-      else if (char === '\\' && i + 1 < command.length && '"\\$`'.includes(command[i + 1] as string)) word += command[++i]
-      else word += char
+    const next = command[i + 1]
+    if (frame.quote === "'") {
+      if (char === "'") frame.quote = undefined
+      else frame.word += char
+    } else if (frame.quote === '"') {
+      if (char === '"') frame.quote = undefined
+      else if (char === '\\' && next !== undefined && '"\\$`'.includes(next)) frame.word += command[++i]
+      else if (char === '$' && next === '(') {
+        frames.push(open(')'))
+        i++
+      } else if (char === '`') frames.push(open('`'))
+      else frame.word += char
     } else if (char === "'" || char === '"') {
-      quote = char
-      hasWord = true
+      frame.quote = char
+      frame.hasWord = true
     } else if (char === '\\') {
-      if (i + 1 < command.length) word += command[++i]
-      hasWord = true
+      if (next !== undefined) frame.word += command[++i]
+      frame.hasWord = true
     } else if (char === ' ' || char === '\t') {
-      endWord()
+      endWord(frame)
+    } else if (char === '<' || char === '>' || (char === '&' && next === '>')) {
+      if (frame.hasWord && /^\d+$/.test(frame.word)) frame.hasWord = false
+      endWord(frame)
+      let operator = char
+      while (i + 1 < command.length && '<>&|'.includes(command[i + 1] as string)) operator += command[++i]
+      if (operator === '<<') {
+        const tabs = command[i + 1] === '-'
+        if (tabs) i++
+        i++
+        heredocs.push({ delimiter: readDelimiter(), tabs })
+      } else {
+        frame.dropNext = true
+      }
     } else if (';&|\n'.includes(char)) {
-      endWord()
-      if (words.length > 0) commands.push(words)
-      words = []
-    } else if ('<>()`'.includes(char)) {
-      // `(` also stops `$(...)` outside quotes.
-      return undefined
+      endCommand(frame)
+      if (char === '\n' && heredocs.length > 0) skipHeredocs()
+    } else if (char === '$' && next === '(') {
+      frames.push(open(')'))
+      i++
+    } else if (char === '(') {
+      frames.push(open(')'))
+    } else if (char === ')') {
+      if (frame.closer !== ')') return undefined
+      close()
+    } else if (char === '`') {
+      if (frame.closer === '`') close()
+      else frames.push(open('`'))
     } else {
-      word += char
-      hasWord = true
+      frame.word += char
+      frame.hasWord = true
     }
   }
-  if (quote !== undefined) return undefined
-  endWord()
-  if (words.length > 0) commands.push(words)
+  if (frames.length !== 1 || top().quote !== undefined) return undefined
+  endCommand(top())
 
   return commands
 }
