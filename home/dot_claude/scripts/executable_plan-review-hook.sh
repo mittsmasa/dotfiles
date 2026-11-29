@@ -40,7 +40,7 @@
 #   4. ラウンド数確認（MAX_REVIEW_ROUNDS 超過なら再開手順を additionalContext で返してスキップ）
 #   5. 内部ループ開始 (1 round = reviewers 並列 → aggregator → 必要なら applier):
 #      a. 前ラウンドの他 reviewer 出力を peers.md に集約 (1 ラウンド遅延)
-#      b. 4 本のレビュアを `$REVIEWER_BIN --print` で並列起動 → wait
+#      b. 5 本のレビュアを `$REVIEWER_BIN --print` で並列起動 → wait
 #      c. 各 raw 出力から JSON 抽出 (コードフェンス / 素 JSON / 抽出フォールバック)
 #      d. aggregate_verdict で round の verdict を決定
 #      e. report (review-round-N.md) を生成
@@ -104,7 +104,7 @@ fi
 INPUT=$(cat)
 FILE_PATH=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty' 2>/dev/null || echo "")
 
-# 任意リポジトリの docs/plan.md 等で Opus を 4 本走らせないよう、workflow の task dir に限る
+# 任意リポジトリの docs/plan.md 等で Opus を 5 本走らせないよう、workflow の task dir に限る
 case "$FILE_PATH" in
   */.workflow/plan.md|*/.workflow/*/plan.md|*/.claude/workflow/*/plan.md) ;;
   *) exit 0 ;;
