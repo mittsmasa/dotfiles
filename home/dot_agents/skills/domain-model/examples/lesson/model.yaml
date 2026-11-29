@@ -1,0 +1,30 @@
+concepts:
+  Report:
+    attributes:
+      id: string
+      title: string
+      deadline: datetime
+  Lesson:
+    attributes:
+      id: string
+      title: string
+    relations:
+      lessonType: { to: LessonType, count: "1" }
+    shapes:
+      discriminator: shape
+      variants:
+        single:
+          relations:
+            report: { to: Report, count: "1" }
+        multi:
+          relations:
+            reports: { to: Report, count: "1.." }
+types:
+  LessonType:
+    of: Lesson
+    attributes:
+      id: string
+      name: string
+      reportCount:
+        min: number
+        max: number?
