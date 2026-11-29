@@ -506,6 +506,48 @@ assert_match     "$WS/.workflow/plan.md" 'auto-review: .*round=1;'      "marker 
 rm -rf "$WS"
 
 # ---------------------------------------------------------------------------
+# Case 12: design reviewer の配線（checkout と skill の --add-dir）
+# ---------------------------------------------------------------------------
+echo "Case 12: design reviewer wiring"
+# リポジトリ外: checkout は「なし」で、checkout の --add-dir は付かない
+clear_env
+WS=$(mk_workspace)
+MOCK_DIR=$(mktemp -d)
+echo '{"verdict":"needs_revision","summary":"caller not traced"}' > "$MOCK_DIR/design-1.json"
+export PLAN_REVIEW_REVIEWER_CMD="$MOCKS_DIR/mock-reviewer.sh"
+export PLAN_REVIEW_APPLIER_CMD="$MOCKS_DIR/mock-applier.sh"
+export MOCK_REVIEWER_DIR="$MOCK_DIR"
+export MOCK_ARGS_DIR="$MOCK_DIR"
+export MOCK_APPLIER_ACTION="edit"
+export MOCK_PLAN_FILE="$WS/.workflow/plan.md"
+run_hook "$WS"
+assert_file_exists "$WS/.workflow/review-round-1-design.json"           "design json produced"
+assert_match     "$WS/.workflow/review-round-1.md" '^## design — needs_revision$' "round 1 report has design section"
+assert_match     "$WS/.workflow/review-round-1.md" '^- failed: \[design\]$'  "round 1 failed=[design]"
+assert_match     "$WS/.workflow/plan.md" '^- Review Status: pass$'          "Status=pass after round 2"
+assert_match     "$MOCK_DIR/design-1.args" '^- checkout: なし$'             "no repo → checkout なし"
+assert_match     "$MOCK_DIR/design-1.args" '/\.agents/skills/testable-design$' "skill dir passed"
+assert_no_match  "$MOCK_DIR/security-1.args" 'checkout:'                    "checkout only for design"
+rm -rf "$WS" "$MOCK_DIR"
+
+# リポジトリ内: checkout にルートが入り、--add-dir でも渡る
+clear_env
+WS=$(mk_workspace)
+git -C "$WS" init -q
+WS_REAL=$(cd "$WS" && pwd -P)
+MOCK_DIR=$(mktemp -d)
+export PLAN_REVIEW_REVIEWER_CMD="$MOCKS_DIR/mock-reviewer.sh"
+export PLAN_REVIEW_APPLIER_CMD="$MOCKS_DIR/mock-applier.sh"
+export MOCK_REVIEWER_DIR="$MOCK_DIR"
+export MOCK_ARGS_DIR="$MOCK_DIR"
+export MOCK_PLAN_FILE="$WS/.workflow/plan.md"
+run_hook "$WS"
+assert_match     "$MOCK_DIR/design-1.args" "^- checkout: $WS_REAL\$"        "repo → checkout root"
+assert_match     "$MOCK_DIR/design-1.args" "^$WS_REAL\$"                    "checkout passed as --add-dir"
+assert_no_match  "$MOCK_DIR/correctness-1.args" "^$WS_REAL\$"               "checkout dir only for design"
+rm -rf "$WS" "$MOCK_DIR"
+
+# ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------
 echo ""
