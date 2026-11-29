@@ -276,7 +276,9 @@ PreToolUse hook に次を足すと、Claude Code のセッションが `gh pr cr
 ```
 
 - node は 22.18 以降が要ります。`.ts` をそのまま走らせ、mod の拡張子なしの import を `registerHooks` で解決するためです
-- 止めるのは、origin が `sources` に入っているリポジトリの `gh pr create` だけです。`&&` や `|` でつないだ呼び出しと、`--dry-run` は止めません
+- 止めるのは、origin が `sources` に入っているリポジトリの `gh pr create` だけです。`--dry-run` は止めません
+- `&&`、`||`、`;`、`|`、`&`、改行でつないだ行も、中の `gh pr create` を止めます。前にある `cd` の行き先で repository を調べます。行き先がまだ無いときは、いちばん近い実在の親で調べます。`--body-file` などの相対パスは読みません
+- リダイレクト（`>`、`<`）や、クォートの外の `$(...)`、`(...)`、バッククォートを含む行は、分けて読めないため止めません
 - 手順は 3 つです。`prepare` が diff、機械チェックの出力、依頼文を書きます。セッションが依頼文を general-purpose の subagent に渡します。`report` が結果を受理して、修正リストを出します
 - ブランチのどこかの commit（`origin/<base>` に入っていないもの）に受理済みの結果があれば通します。指摘を直して commit しても、もう一度下読みは求めません
 - 結果は checkout の `.workflow/self-review/<sha>/` に置きます。`.workflow` を gitignore していないリポジトリでは、未追跡のファイルとして見えます

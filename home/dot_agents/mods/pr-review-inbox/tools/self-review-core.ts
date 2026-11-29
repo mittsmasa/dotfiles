@@ -10,20 +10,29 @@ export type PrCreate = {
   base?: string
   /** `--repo` / `-R`, as typed. */
   repo?: string
+  /** The `cd` targets typed before it in the same line, in order, as typed. */
+  cds: string[]
   /** `--dry-run`, `--help`: nothing is created. */
   createsNothing: boolean
 }
 
 /**
- * The words of one shell command, with quotes and backslashes undone. Undefined
- * when the command chains, pipes, redirects or opens a subshell outside quotes:
- * the gate reads only a lone call.
+ * The simple commands of a shell line, each as its words with quotes and
+ * backslashes undone, split at `&&`, `||`, `;`, `|`, `&` and newlines outside
+ * quotes. Undefined when the line redirects or opens a subshell outside quotes,
+ * or leaves a quote open: the gate reads only commands it can split.
  */
-export function shellWords(command: string): string[] | undefined {
-  const words: string[] = []
+export function shellCommands(command: string): string[][] | undefined {
+  const commands: string[][] = []
+  let words: string[] = []
   let word = ''
   let hasWord = false
   let quote: "'" | '"' | undefined
+  const endWord = () => {
+    if (hasWord) words.push(word)
+    word = ''
+    hasWord = false
+  }
   for (let i = 0; i < command.length; i++) {
     const char = command[i] as string
     if (quote === "'") {
@@ -40,10 +49,12 @@ export function shellWords(command: string): string[] | undefined {
       if (i + 1 < command.length) word += command[++i]
       hasWord = true
     } else if (char === ' ' || char === '\t') {
-      if (hasWord) words.push(word)
-      word = ''
-      hasWord = false
-    } else if (';&|<>()`\n'.includes(char)) {
+      endWord()
+    } else if (';&|\n'.includes(char)) {
+      endWord()
+      if (words.length > 0) commands.push(words)
+      words = []
+    } else if ('<>()`'.includes(char)) {
       // `(` also stops `$(...)` outside quotes.
       return undefined
     } else {
@@ -52,9 +63,10 @@ export function shellWords(command: string): string[] | undefined {
     }
   }
   if (quote !== undefined) return undefined
-  if (hasWord) words.push(word)
+  endWord()
+  if (words.length > 0) commands.push(words)
 
-  return words
+  return commands
 }
 
 /** The value of a flag that takes one: `--long v`, `--long=v`, `-s v`, `-sv`. */
@@ -72,22 +84,66 @@ function flagValue(words: readonly string[], long: string, short: string): strin
   return undefined
 }
 
-/** A lone `gh pr create`, read; undefined for any other command. */
-export function parsePrCreate(command: string): PrCreate | undefined {
-  const words = shellWords(command.trim())
-  if (!words) return undefined
-  // `GH_TOKEN=x gh pr create` still runs gh.
-  const start = words.findIndex(one => !/^[A-Za-z_]\w*=/.test(one))
-  const [gh, pr, create, ...rest] = start < 0 ? [] : words.slice(start)
-  if (gh !== 'gh' || pr !== 'pr' || create !== 'create') return undefined
-  const base = flagValue(rest, '--base', '-B')
-  const repo = flagValue(rest, '--repo', '-R')
+/** The command's words after its `NAME=value` prefixes: `GH_TOKEN=x gh pr create` still runs gh. */
+const withoutAssignments = (words: readonly string[]) => words.slice(Math.max(0, words.findIndex(one => !/^[A-Za-z_]\w*=/.test(one))))
 
-  return {
-    ...(base ? { base } : {}),
-    ...(repo ? { repo } : {}),
-    createsNothing: rest.some(one => one === '--dry-run' || one === '--help' || one === '-h'),
+/** The directory a `cd` names, as typed; `~` for a bare `cd`. */
+const cdTarget = (args: readonly string[]) => args.find(one => !/^-[LPe@]+$/.test(one)) ?? '~'
+
+/**
+ * A `gh pr create` in the line, read, with the `cd`s typed before it; undefined
+ * when no command of the line is one. A line with several takes the first that
+ * creates something.
+ */
+export function parsePrCreate(command: string): PrCreate | undefined {
+  const commands = shellCommands(command.trim())
+  if (!commands) return undefined
+  const cds: string[] = []
+  const found: PrCreate[] = []
+  for (const words of commands) {
+    const [name, ...args] = withoutAssignments(words)
+    if (name === 'cd') {
+      cds.push(cdTarget(args))
+      continue
+    }
+    const [pr, create, ...rest] = args
+    if (name !== 'gh' || pr !== 'pr' || create !== 'create') continue
+    const base = flagValue(rest, '--base', '-B')
+    const repo = flagValue(rest, '--repo', '-R')
+    found.push({
+      ...(base ? { base } : {}),
+      ...(repo ? { repo } : {}),
+      cds: [...cds],
+      createsNothing: rest.some(one => one === '--dry-run' || one === '--help' || one === '-h'),
+    })
   }
+
+  return found.find(one => !one.createsNothing) ?? found[0]
+}
+
+/**
+ * The directory gh runs in: the hook's cwd moved by each `cd` typed before it.
+ * `cd -` cannot be followed and leaves the directory as it was.
+ */
+export function workingDir(cwd: string, cds: readonly string[], home: string): string {
+  return cds.reduce((dir, one) => {
+    if (one === '-') return dir
+    if (one === '~') return home
+    if (one.startsWith('~/')) return joinPath(home, one.slice(2))
+
+    return joinPath(dir, one)
+  }, cwd)
+}
+
+/** An absolute path, or one relative to `dir`, with its `.` and `..` folded. */
+function joinPath(dir: string, path: string): string {
+  const parts: string[] = []
+  for (const part of `${path.startsWith('/') ? '' : dir}/${path}`.split('/')) {
+    if (part === '..') parts.pop()
+    else if (part !== '' && part !== '.') parts.push(part)
+  }
+
+  return `/${parts.join('/')}`
 }
 
 /** `owner/repo` of a GitHub remote URL (ssh, scp-like or https). */

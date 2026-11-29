@@ -9,18 +9,19 @@ import {
   gateDecision,
   isCovered,
   parsePrCreate,
-  shellWords,
+  shellCommands,
+  workingDir,
 } from './self-review-core'
 import type { GateFacts } from './self-review-core'
 
 // ---- reading the command ----
 
 test('a lone gh pr create is read with its base and repository, in each way gh takes a flag', () => {
-  expect(parsePrCreate('gh pr create --base main --title "a; b"')).toEqual({ base: 'main', createsNothing: false })
-  expect(parsePrCreate('gh pr create --base=develop')).toEqual({ base: 'develop', createsNothing: false })
-  expect(parsePrCreate('gh pr create -B release -R org/app')).toEqual({ base: 'release', repo: 'org/app', createsNothing: false })
-  expect(parsePrCreate('gh pr create -Bmain --repo=org/app')).toEqual({ base: 'main', repo: 'org/app', createsNothing: false })
-  expect(parsePrCreate('GH_DEBUG=1 gh pr create')).toEqual({ createsNothing: false })
+  expect(parsePrCreate('gh pr create --base main --title "a; b"')).toEqual({ base: 'main', cds: [], createsNothing: false })
+  expect(parsePrCreate('gh pr create --base=develop')).toEqual({ base: 'develop', cds: [], createsNothing: false })
+  expect(parsePrCreate('gh pr create -B release -R org/app')).toEqual({ base: 'release', repo: 'org/app', cds: [], createsNothing: false })
+  expect(parsePrCreate('gh pr create -Bmain --repo=org/app')).toEqual({ base: 'main', repo: 'org/app', cds: [], createsNothing: false })
+  expect(parsePrCreate('GH_DEBUG=1 gh pr create')).toEqual({ cds: [], createsNothing: false })
 })
 
 test('a gh pr create that creates nothing is marked so', () => {
@@ -28,19 +29,49 @@ test('a gh pr create that creates nothing is marked so', () => {
   expect(parsePrCreate('gh pr create --help')?.createsNothing).toBe(true)
 })
 
-test('other gh commands, and gh pr create inside a chain, pipe or subshell, are not read as one', () => {
+test('other commands, and gh pr create behind a redirect or an unquoted subshell, are not read as one', () => {
   expect(parsePrCreate('gh pr view 12')).toBe(undefined)
   expect(parsePrCreate('git status')).toBe(undefined)
-  expect(parsePrCreate('cd app && gh pr create')).toBe(undefined)
-  expect(parsePrCreate('gh pr create | cat')).toBe(undefined)
-  expect(parsePrCreate('gh pr create --body "$(cat body.md)" ')).toEqual({ createsNothing: false })
+  expect(parsePrCreate('cd app && gh pr view 12')).toBe(undefined)
+  expect(parsePrCreate('echo "gh pr create"')).toBe(undefined)
+  expect(parsePrCreate('gh pr create --body "$(cat body.md)" ')).toEqual({ cds: [], createsNothing: false })
   expect(parsePrCreate('gh pr create --body $(cat body.md)')).toBe(undefined)
+  expect(parsePrCreate('gh pr create > out.txt')).toBe(undefined)
 })
 
-test('quotes and backslashes are undone, and an unclosed quote reads as no command', () => {
-  expect(shellWords(`a 'b c' "d \\"e\\"" f\\ g`)).toEqual(['a', 'b c', 'd "e"', 'f g'])
-  expect(shellWords(`a ''`)).toEqual(['a', ''])
-  expect(shellWords(`a "b`)).toBe(undefined)
+test('a gh pr create chained after other commands is read, with the cds typed before it', () => {
+  expect(parsePrCreate('cd .workflow/x && gh pr create --base main --body-file b.md')).toEqual({
+    base: 'main',
+    cds: ['.workflow/x'],
+    createsNothing: false,
+  })
+  expect(parsePrCreate('git push; gh pr create')).toEqual({ cds: [], createsNothing: false })
+  expect(parsePrCreate('git push || GH_DEBUG=1 gh pr create -R org/app')).toEqual({ repo: 'org/app', cds: [], createsNothing: false })
+  expect(parsePrCreate('cd a\ncd -P ../b && gh pr create | cat')).toEqual({ cds: ['a', '../b'], createsNothing: false })
+  expect(parsePrCreate('cd && gh pr create & wait')).toEqual({ cds: ['~'], createsNothing: false })
+})
+
+test('of several gh pr create in a line, the first that creates something is read', () => {
+  expect(parsePrCreate('gh pr create --dry-run && cd app && gh pr create -B dev')).toEqual({ base: 'dev', cds: ['app'], createsNothing: false })
+  expect(parsePrCreate('gh pr create --help; gh pr create --dry-run')?.createsNothing).toBe(true)
+})
+
+test('gh runs in the hook cwd moved by each cd, with ~ for home and cd - left as it was', () => {
+  expect(workingDir('/repo', [], '/home/me')).toBe('/repo')
+  expect(workingDir('/repo', ['.workflow/x'], '/home/me')).toBe('/repo/.workflow/x')
+  expect(workingDir('/repo', ['../other', 'sub'], '/home/me')).toBe('/other/sub')
+  expect(workingDir('/repo', ['/abs', '-'], '/home/me')).toBe('/abs')
+  expect(workingDir('/repo', ['~'], '/home/me')).toBe('/home/me')
+  expect(workingDir('/repo', ['~/work/app'], '/home/me')).toBe('/home/me/work/app')
+})
+
+test('a line splits into its commands at each separator, quotes and backslashes undone', () => {
+  expect(shellCommands(`a 'b c' "d \\"e\\"" f\\ g`)).toEqual([['a', 'b c', 'd "e"', 'f g']])
+  expect(shellCommands(`a ''`)).toEqual([['a', '']])
+  expect(shellCommands(`a && b || c; d | e & f\ng`)).toEqual([['a'], ['b'], ['c'], ['d'], ['e'], ['f'], ['g']])
+  expect(shellCommands(`a "&& b" 'c; d'`)).toEqual([['a', '&& b', 'c; d']])
+  expect(shellCommands(`a "b`)).toBe(undefined)
+  expect(shellCommands(`a > b`)).toBe(undefined)
 })
 
 // ---- which repository ----
@@ -69,7 +100,7 @@ test('the default branch is read from origin/HEAD, and nothing from another remo
 // ---- the gate ----
 
 const facts = (over: Partial<GateFacts> = {}): GateFacts => ({
-  pr: { createsNothing: false },
+  pr: { cds: [], createsNothing: false },
   fullName: 'org/app',
   sources: ['org'],
   base: 'main',
@@ -98,7 +129,7 @@ test('a result for a commit already in the base does not count', () => {
 
 test('other commands, commands that create nothing, and repositories outside the sources pass', () => {
   expect(gateDecision(facts({ pr: undefined }))).toEqual({ kind: 'pass' })
-  expect(gateDecision(facts({ pr: { createsNothing: true } }))).toEqual({ kind: 'pass' })
+  expect(gateDecision(facts({ pr: { cds: [], createsNothing: true } }))).toEqual({ kind: 'pass' })
   expect(gateDecision(facts({ fullName: 'me/dotfiles' }))).toEqual({ kind: 'pass' })
   expect(gateDecision(facts({ fullName: undefined }))).toEqual({ kind: 'pass' })
 })

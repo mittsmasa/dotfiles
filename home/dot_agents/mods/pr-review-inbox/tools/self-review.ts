@@ -13,6 +13,7 @@ import { existsSync } from 'node:fs'
 import { lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { registerHooks } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
+import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import type { Review } from '../types'
@@ -136,12 +137,20 @@ async function readStdin(): Promise<string> {
   return Buffer.concat(chunks).toString('utf8')
 }
 
+/** The directory itself, or its nearest parent that exists: the line may make it before it cds there. */
+function existingAncestor(dir: string): string {
+  let at = dir
+  while (!existsSync(at) && dirname(at) !== at) at = dirname(at)
+
+  return at
+}
+
 async function gate() {
   const input = JSON.parse(await readStdin()) as { cwd?: unknown; tool_input?: { command?: unknown } }
   const command = input.tool_input?.command
   const pr = typeof command === 'string' ? core.parsePrCreate(command) : undefined
   if (!pr || pr.createsNothing) return
-  const repo = await repoAt(typeof input.cwd === 'string' ? input.cwd : process.cwd())
+  const repo = await repoAt(existingAncestor(core.workingDir(typeof input.cwd === 'string' ? input.cwd : process.cwd(), pr.cds, HOME)))
   if (!repo) return
   // `-R` takes OWNER/REPO or HOST/OWNER/REPO: the last two segments name it.
   const fullName = pr.repo !== undefined ? core.fullNameOf(`/${pr.repo}`) : repo.fullName
