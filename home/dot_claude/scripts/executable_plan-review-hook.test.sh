@@ -127,6 +127,10 @@ NAME="${PLAN_REVIEW_REVIEWER_NAME:-unknown}"
 ROUND="${PLAN_REVIEW_REVIEWER_ROUND:-0}"
 DIR="${MOCK_REVIEWER_DIR:-/tmp/no-such-dir}"
 F="$DIR/$NAME-$ROUND.json"
+# MOCK_ARGS_DIR があれば、受け取った引数を 1 行 1 引数で残す（--add-dir と prompt の確認用）
+if [[ -n "${MOCK_ARGS_DIR:-}" ]]; then
+  printf '%s\n' "$@" > "$MOCK_ARGS_DIR/$NAME-$ROUND.args"
+fi
 if [[ -f "$F" ]]; then
   cat "$F"
 else
@@ -213,6 +217,7 @@ clear_env() {
   unset MOCK_APPLIER_ACTION
   unset MOCK_PLAN_FILE
   unset MAX_REVIEW_ROUNDS
+  unset MOCK_ARGS_DIR
   # 既存ケースは中間生成物 (peers.md 等) を assert するため掃除を無効化する。
   # 掃除そのものの検証は Case 7 で行う。
   export PLAN_REVIEW_KEEP_ARTIFACTS=1
