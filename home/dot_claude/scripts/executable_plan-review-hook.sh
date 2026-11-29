@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # plan-review-hook.sh
-# plan.md への書き込みを検知して 4 本のレビュアを並列実行する
+# plan.md への書き込みを検知して 5 本のレビュアを並列実行する
 #
 # 前提: bash 3.2 互換（macOS デフォルトの /bin/bash 3.2 でも動く）。
 #       連想配列は使えないので、動的変数名 + indirect expansion (${!var}) で代替している。
@@ -10,6 +10,7 @@
 #   - correctness
 #   - verifiability
 #   - security
+#   - design         (暗黙の依存・散らばり・テスト観点。CHECKOUT_ROOT を辿る)
 #
 # 各レビュアの結果が壊れている / claude --print が失敗した場合、
 # そのレビュアは「skipped」として扱い、残りの結果で判定する。
@@ -142,7 +143,7 @@ REVIEWERS=(simplicity correctness verifiability security design)
 # macOS デフォルトの bash 3.2 では `declare -A` が使えない。Homebrew bash 4+ を
 # 前提にすると環境差で hook が落ちるため、ここでは reviewer 名を変数名の一部に
 # 埋め込み、indirect expansion (`${!var}`) で読み出す形で代替している。
-# 名前は REVIEWERS の固定値（simplicity / correctness / verifiability / security）で識別子として
+# 名前は REVIEWERS の固定値（simplicity / correctness / verifiability / security / design）で識別子として
 # そのまま使えることが前提。動的にユーザー入力から作るときは要注意。
 get_status()  { local v="STATUS_$1";  echo "${!v:-}"; }
 set_status()  { eval "STATUS_$1=\"\$2\""; }
@@ -283,6 +284,17 @@ run_reviewer() {
 - $PLAN_FILE
 - $prev_self_json (前ラウンドの自分のレポート、無ければ無視)
 - $peers_file (他 reviewer の前ラウンド verdict、無ければ無視)"
+  # reviewer が読む skill のディレクトリ。design だけは checkout も渡す。
+  local add_dirs=(--add-dir "$WORKFLOW_DIR" \
+    --add-dir "$HOME/.agents/skills/testable-design" \
+    --add-dir "$HOME/.claude/skills/partner-prop-review")
+  if [[ "$name" == "design" ]]; then
+    user_prompt="$user_prompt
+- checkout: ${CHECKOUT_ROOT:-なし}"
+    if [[ -n "$CHECKOUT_ROOT" ]]; then
+      add_dirs+=(--add-dir "$CHECKOUT_ROOT")
+    fi
+  fi
   local sys_prompt
   if [[ -f "$MVP_STANCE_FILE" ]]; then
     sys_prompt="$(cat "$MVP_STANCE_FILE")
@@ -306,7 +318,7 @@ $(cat "$prompt_file")"
      "$REVIEWER_BIN" --print \
        --model "$REVIEW_MODEL" \
        --tools Read,Grep,Glob \
-       --add-dir "$WORKFLOW_DIR" \
+       "${add_dirs[@]}" \
        --system-prompt "$sys_prompt" \
        "$user_prompt" \
        > "$out" 2>&1; then
