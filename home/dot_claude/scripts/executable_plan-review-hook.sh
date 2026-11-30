@@ -286,8 +286,7 @@ run_reviewer() {
 - $peers_file (他 reviewer の前ラウンド verdict、無ければ無視)"
   # reviewer が読む skill のディレクトリ。design だけは checkout も渡す。
   local add_dirs=(--add-dir "$WORKFLOW_DIR" \
-    --add-dir "$HOME/.agents/skills/testable-design" \
-    --add-dir "$HOME/.claude/skills/partner-prop-review")
+    --add-dir "$HOME/.agents/skills/testable-design")
   if [[ "$name" == "design" ]]; then
     user_prompt="$user_prompt
 - checkout: ${CHECKOUT_ROOT:-なし}"
