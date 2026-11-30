@@ -47,6 +47,7 @@ const titles: Record<CheckName, string> = {
   count: "個数",
   exhaustive: "網羅性",
   combination: "未宣言の組み合わせ",
+  view: "画面",
 };
 
 const show = (f: Finding) => {

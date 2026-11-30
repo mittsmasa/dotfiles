@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(import.meta.dirname, "..", "examples");
@@ -19,5 +19,15 @@ for (const example of readdirSync(root)) {
     if (!ok) wrong += 1;
     console.log(`${ok ? "ok  " : "NG  "} ${example}/${sample.name}: ${passed ? "通った" : "止まった"}（期待: ${shouldPass(sample.name) ? "通る" : "止まる"}）`);
   }
+}
+for (const example of readdirSync(root)) {
+  const expected = join(root, example, "schema.sql");
+  if (!existsSync(expected)) continue;
+  const result = spawnSync(process.execPath, [join(import.meta.dirname, "sql.ts"), "--model", join(root, example, "model.yaml")], {
+    encoding: "utf8",
+  });
+  const ok = result.status === 0 && result.stdout === readFileSync(expected, "utf8");
+  if (!ok) wrong += 1;
+  console.log(`${ok ? "ok  " : "NG  "} ${example}/schema.sql: ${ok ? "生成した DDL と一致" : "生成した DDL と違う"}`);
 }
 process.exit(wrong === 0 ? 0 : 1);

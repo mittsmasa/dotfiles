@@ -1,0 +1,11 @@
+concepts:
+  Notification:
+    attributes:
+      id: string
+    shapes:
+      discriminator: kind
+      variants:
+        feedback:
+          placement: [inbox]
+views:
+  banner: { concept: Notification, kind: detail, component: Banner }

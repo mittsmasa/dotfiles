@@ -29,7 +29,7 @@ concepts:
           placement: [banner]
         social:
           where: { from: user, to: one }
-          placement: [inbox, push]
+          placement: [inbox]
           relations:
             actor: { to: User, count: "1" }
             recipient: { to: User, count: "1" }
@@ -39,3 +39,12 @@ concepts:
           status: planned
           relations:
             groups: { to: Group, count: "0..n" }
+views:
+  inbox:
+    concept: Notification
+    kind: list
+    component: Inbox
+  banner:
+    concept: Notification
+    kind: detail
+    component: Banner

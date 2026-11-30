@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "check": "node scripts/check.ts",
-    "examples": "node scripts/examples.ts"
+    "examples": "node scripts/examples.ts",
+    "sql": "node scripts/sql.ts"
   },
   "engines": { "node": ">=22.18" },
   "dependencies": {
-    "typescript": "7.0.2",
+    "typescript": "6.0.3",
     "yaml": "2.9.1"
   },
   "devDependencies": {

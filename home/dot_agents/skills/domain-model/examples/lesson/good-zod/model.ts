@@ -19,6 +19,6 @@ const base = { id: z.string(), title: z.string(), lessonType: LessonTypeSchema }
 
 export const LessonSchema = z.discriminatedUnion("shape", [
   z.object({ ...base, shape: z.literal("single"), report: ReportSchema }),
-  z.object({ ...base, shape: z.literal("multi"), reports: z.array(ReportSchema).nonempty() }),
+  z.object({ ...base, shape: z.literal("multi"), reports: z.tuple([ReportSchema], ReportSchema) }),
 ]);
 export type Lesson = z.infer<typeof LessonSchema>;

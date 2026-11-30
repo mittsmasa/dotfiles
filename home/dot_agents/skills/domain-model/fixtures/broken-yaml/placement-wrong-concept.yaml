@@ -1,0 +1,14 @@
+concepts:
+  Notification:
+    attributes:
+      id: string
+    shapes:
+      discriminator: kind
+      variants:
+        feedback:
+          placement: [inbox]
+  Other:
+    attributes:
+      id: string
+views:
+  inbox: { concept: Other, kind: list, component: Inbox }
