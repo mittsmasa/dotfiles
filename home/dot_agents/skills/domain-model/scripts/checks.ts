@@ -1,8 +1,7 @@
 import ts from "typescript";
-import { placedVariants } from "./model.ts";
-import type { Concept, Count, Field, Model, Relation, TypeConcept, View } from "./model.ts";
+import type { Concept, Count, Field, Model, Relation, TypeConcept } from "./model.ts";
 
-export type CheckName = "typecheck" | "count" | "exhaustive" | "combination" | "view";
+export type CheckName = "typecheck" | "count" | "exhaustive" | "combination";
 
 export type Finding = {
   check: CheckName;
