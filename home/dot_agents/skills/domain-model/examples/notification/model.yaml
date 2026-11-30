@@ -21,30 +21,17 @@ concepts:
       variants:
         feedback:
           where: { from: system, to: one }
-          placement: [inbox]
           relations:
             recipient: { to: User, count: "1" }
         broadcast:
           where: { from: system, to: all }
-          placement: [banner]
         social:
           where: { from: user, to: one }
-          placement: [inbox]
           relations:
             actor: { to: User, count: "1" }
             recipient: { to: User, count: "1" }
         announce:
           where: { from: admin, to: [group, all] }
-          placement: [banner, inbox]
           status: planned
           relations:
             groups: { to: Group, count: "0..n" }
-views:
-  inbox:
-    concept: Notification
-    kind: list
-    component: Inbox
-  banner:
-    concept: Notification
-    kind: detail
-    component: Banner

@@ -337,62 +337,6 @@ const checkSwitches = (ctx: Ctx, matched: Map<string, Matched>) => {
   }
 };
 
-const isExported = (node: ts.Node) =>
-  ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
-
-const findComponent = (ctx: Ctx, name: string): ts.Node | undefined => {
-  for (const file of ctx.program.getSourceFiles()) {
-    if (file.isDeclarationFile) continue;
-    for (const statement of file.statements) {
-      if (!isExported(statement)) continue;
-      if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement.name;
-      if (ts.isVariableStatement(statement)) {
-        for (const decl of statement.declarationList.declarations) {
-          if (ts.isIdentifier(decl.name) && decl.name.text === name) return decl.name;
-        }
-      }
-    }
-  }
-  return undefined;
-};
-
-const checkView = (ctx: Ctx, view: View, matched: Map<string, Matched>) => {
-  const { checker } = ctx;
-  const label = `ビュー ${view.name}（${view.component}）`;
-  const node = findComponent(ctx, view.component);
-  if (!node) return add(ctx, "view", `${label}: export された ${view.component} が見つからない`);
-  const signature = checker.getTypeAtLocation(node).getCallSignatures()[0];
-  const param = signature?.getParameters()[0];
-  if (!param) return add(ctx, "view", `${label}: 第 1 引数（props）がない`, node);
-  const conceptType = ctx.named.get(view.concept)?.type;
-  if (!conceptType) return;
-  const props = checker.getPropertiesOfType(checker.getNonNullableType(checker.getTypeOfSymbol(param)));
-  const candidates = props.flatMap((prop) => {
-    const type = checker.getNonNullableType(propType(checker, prop));
-    const element = view.kind === "list" ? arrayElement(checker, type) : type;
-    if (!element || !checker.isTypeAssignableTo(element, conceptType)) return [];
-    return [{ prop, element }];
-  });
-  const shape = view.kind === "list" ? `${view.concept} の配列` : view.concept;
-  if (candidates.length === 0) return add(ctx, "view", `${label}: props に ${shape} のプロパティがない（kind: ${view.kind}）`, node);
-  if (candidates.length > 1) {
-    return add(ctx, "view", `${label}: props に ${shape} のプロパティが複数あり判定できない（${candidates.map((c) => c.prop.name).join(", ")}）`, node);
-  }
-  const concept = ctx.model.concepts.get(view.concept)!;
-  if (!concept.shapes) return;
-  const { prop, element } = candidates[0];
-  const at = prop.declarations?.[0] ?? node;
-  const discProp = checker.getPropertyOfType(element, concept.shapes.discriminator);
-  const accepted = discProp ? stringLiterals(checker, propType(checker, discProp)) : undefined;
-  if (!accepted) return add(ctx, "view", `${label}: ${prop.name} の ${concept.shapes.discriminator} が形の名前の union ではない`, at);
-  const implemented = matched.get(view.concept)?.implemented ?? new Set<string>();
-  const placed = placedVariants(concept, view).filter((v) => implemented.has(v));
-  const extra = accepted.filter((v) => !placed.includes(v));
-  const missing = placed.filter((v) => !accepted.includes(v));
-  if (extra.length > 0) add(ctx, "view", `${label}: ${prop.name} が置いていない形を受け取れる: ${extra.join(", ")}`, at);
-  if (missing.length > 0) add(ctx, "view", `${label}: ${prop.name} が置いた形を受け取れない: ${missing.join(", ")}`, at);
-};
-
 export const runChecks = (model: Model, files: string[]): Finding[] => {
   const program = ts.createProgram(files, {
     strict: true,
@@ -430,6 +374,5 @@ export const runChecks = (model: Model, files: string[]): Finding[] => {
   }
   for (const tc of model.types.values()) checkTypeConcept(ctx, tc, matched);
   checkSwitches(ctx, matched);
-  for (const view of model.views.values()) checkView(ctx, view, matched);
   return ctx.findings;
 };
