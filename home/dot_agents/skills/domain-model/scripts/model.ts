@@ -48,17 +48,9 @@ export type TypeConcept = {
   attributes: Field[];
 };
 
-export type View = {
-  name: string;
-  concept: string;
-  kind: "list" | "detail";
-  component: string;
-};
-
 export type Model = {
   concepts: Map<string, Concept>;
   types: Map<string, TypeConcept>;
-  views: Map<string, View>;
 };
 
 const primitives = new Set(["string", "number", "boolean", "datetime"]);
@@ -194,33 +186,5 @@ export const loadModel = (file: string): Model => {
   for (const [owner, rel] of relations) {
     if (!known.has(rel.to)) fail(`${owner}.${rel.name}`, `関係先 ${rel.to} が concepts にも types にもない`);
   }
-  const views = new Map<string, View>();
-  for (const [name, raw] of Object.entries(asRecord(root.views, "views"))) {
-    const path = `views.${name}`;
-    const rv = asRecord(raw, path);
-    if (typeof rv.concept !== "string" || !concepts.has(rv.concept)) fail(path, `concept に概念名を書く（${String(rv.concept)}）`);
-    if (rv.kind !== "list" && rv.kind !== "detail") fail(path, `kind は list / detail のどちらか（${String(rv.kind)}）`);
-    if (typeof rv.component !== "string" || rv.component === "") fail(path, "component に export するコンポーネント名を書く");
-    views.set(name, { name, concept: rv.concept as string, kind: rv.kind as View["kind"], component: rv.component as string });
-  }
-  if (views.size > 0) {
-    for (const concept of concepts.values()) {
-      for (const variant of concept.shapes?.variants ?? []) {
-        const placement = variant.meta.placement;
-        if (placement === undefined) continue;
-        for (const viewName of toList(placement)) {
-          const vpath = `concepts.${concept.name}.shapes.variants.${variant.name}.placement`;
-          const view = views.get(viewName);
-          if (!view) fail(vpath, `ビュー ${viewName} が views にない`);
-          if (view!.concept !== concept.name) fail(vpath, `ビュー ${viewName} は ${view!.concept} のビューで、${concept.name} のものではない`);
-        }
-      }
-    }
-  }
-  return { concepts, types, views };
+  return { concepts, types };
 };
-
-export const placedVariants = (concept: Concept, view: View): string[] =>
-  (concept.shapes?.variants ?? [])
-    .filter((v) => v.meta.placement === undefined || toList(v.meta.placement).includes(view.name))
-    .map((v) => v.name);
