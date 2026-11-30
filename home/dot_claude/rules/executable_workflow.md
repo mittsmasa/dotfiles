@@ -55,7 +55,7 @@ plan に UI / フロントエンド（web コンポーネント / ページ / �
 
 ## Phase 3: Plan Review Loop（hook 自動）
 
-`plan.md` 書き込みを `~/.claude/scripts/plan-review-hook.sh` が検知し **simplicity（veto 権）/ correctness / verifiability / security / design** の 5 レビュアを並列実行。security は設計レベル（秘密情報・認可・信頼境界・権限・外部送信・依存）のみ見て、該当しない plan では pass を返す。design は plan が変える共有の単位の呼び出し元を checkout で辿り（暗黙の依存・散らばり）、書き換える分岐にテストとレイヤーが割り当てられているかを見る。観点は testable-design と partner-prop-review の該当節を読ませる。
+`plan.md` 書き込みを `~/.claude/scripts/plan-review-hook.sh` が検知し **simplicity（veto 権）/ correctness / verifiability / security / design** の 5 レビュアを並列実行。security は設計レベル（秘密情報・認可・信頼境界・権限・外部送信・依存）のみ見て、該当しない plan では pass を返す。design は plan が変える共有の単位の呼び出し元を checkout で辿り（暗黙の依存・散らばり）、書き換える分岐にテストとレイヤーが割り当てられているかを見る。観点は testable-design の該当節を読ませ、暗黙の依存と例外パスの見方は design の prompt に書いてある。
 
 needs_revision なら applier が plan.md を直して再レビューする（最大 3 ラウンド。最終ラウンドでは applier を回さない）。結果は hook が `additionalContext` で main session に返す。中身は verdict、終了理由、レポートのパス、次にすることの 4 つ。
 
