@@ -110,7 +110,7 @@ description: アプリが扱う概念を、YAML の概念モデル（model.yaml�
 
 ## 例
 
-`examples/` に授業と通知の 2 例があります。`good*` と `planned-implemented` は通り、`broken*` と `planned-unhandled` は止まります。各例の `schema.sql` は `sql.ts` の期待する出力で、`pnpm run examples` が一致を確かめます。YAML と DDL の誤りの例は `fixtures/` にあります。
+`examples/` に授業と通知の 2 例があります。`good*` と `planned-implemented` は通り、`broken*` と `planned-unhandled` は止まります。各例の `schema.sql` は `sql.ts` の期待する出力で、`pnpm run examples` が一致を確かめます。DDL にできない YAML の例は `fixtures/broken-sql/` にあります。
 
 ```sh
 cd ~/.agents/skills/domain-model
