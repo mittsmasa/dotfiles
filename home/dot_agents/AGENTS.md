@@ -109,6 +109,15 @@ git worktree add <repo>/.claude/worktrees/<name> -b worktree-<name>
 - **レビュー / QA の工数を必ず含める**。実装工数だけの見積もりは出さない
 - 仕様書（Notion / issue）と実装のずれをコード上で見つけたら、見積もりに埋もれさせず独立した項目として指摘する
 
+## Web の取得は ax を使う
+
+`ax`（yusukebe/ax、mise 管理）を入れてある。使い方は `ax` skill が持つ。
+
+- **HTML や JSON の中身を読む・探す・抜き出すときは、curl ではなく `ax` を使う。** デバッグや調査の途中でも同じ。`curl | grep -o`、`curl | python3 -c`、`curl | head -c` を書きかけたら `ax` に切り替える
+- 構造が分からないページは `ax <url> --outline` / `--locate '<text>'` で当たりを付け、`--row` / `--table` で一度に抜く。ドキュメントは `--md --budget N`
+- curl のままでよいのは、ステータスコードやヘッダーだけを見るとき（`-o /dev/null -w` / `-D -`）、ループでの死活確認、インストールスクリプトの取得
+- sandbox のネットワーク許可は curl と同じ扱い。許可外のホストは `allowed_domains` に足して再実行する
+
 ## 実装前の自問
 
 - 実装前に「なぜこの変更が必要か」「なぜこの範囲か」を一文で言えるか自問し、言えないなら書かない
