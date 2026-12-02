@@ -116,7 +116,7 @@ git worktree add <repo>/.claude/worktrees/<name> -b worktree-<name>
 - **HTML や JSON の中身を読む・探す・抜き出すときは、curl ではなく `ax` を使う。** デバッグや調査の途中でも同じ。`curl | grep -o`、`curl | python3 -c`、`curl | head -c` を書きかけたら `ax` に切り替える
 - 構造が分からないページは `ax <url> --outline` / `--locate '<text>'` で当たりを付け、`--row` / `--table` で一度に抜く。ドキュメントは `--md --budget N`
 - curl のままでよいのは、ステータスコードやヘッダーだけを見るとき（`-o /dev/null -w` / `-D -`）、ループでの死活確認、インストールスクリプトの取得
-- sandbox のネットワーク許可は curl と同じ扱い。許可外のホストは `allowed_domains` に足して再実行する
+- sandbox の許可リストに無いホストは `403 host is not on the allow list` で落ちる（curl でも同じ）。`allowed_domains` では広げられない。`dangerouslyDisableSandbox` で ax のまま再実行する（「sandbox 外実行のコマンド」節を参照）
 
 ## 実装前の自問
 
