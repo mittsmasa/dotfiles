@@ -12,7 +12,7 @@
 
 ## 導入
 
-1. 組織のプラグインライブラリから pr-review-inbox を入れます
+1. 組織のプラグインライブラリから pr-review-inbox を入れます。Claude Code では `/plugin` → Marketplaces で組織のライブラリを足し、`/plugin install pr-review-inbox@claudeai-organization-library` を打ちます
 2. `~/.config/pr-review-inbox/config.json` を作ります。書き方は「設定ファイル」の節の「team で使う最小の例」を見てください
 3. セッションで `/review-inbox` を打つと、pane が開いて取得が始まります
 
