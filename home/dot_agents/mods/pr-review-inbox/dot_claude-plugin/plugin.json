@@ -2,7 +2,7 @@
   "name": "pr-review-inbox",
   "displayName": "PR Review Inbox",
   "version": "0.11.2",
-  "description": "自分宛てのレビュー依頼を、Claude が先に読んでおく受け箱です。\n\n【どう動くか】\n1. 平日 8〜17 時に 1 時間ごと（変更可）、GitHub から自分にレビュー依頼が来ている PR を集めます。\n2. PR ごとに手元の clone へ worktree を作り、読み取り専用の subagent が下読みします。読むのは差分、PR の会話と CI の結果、設定した観点ファイルと lint の出力です。\n3. 下読みが終わると、入力欄の上のバンドと通知で知らせます。/review-inbox で開く pane に、PR ごとの判定（承認できるか、blocker の数）が並びます。\n\n【pane でできること】\n・PR を選ぶと、指摘の一覧とコメントの下書きが出ます。指摘は編集したり外したりできます。\n・差分ビューで、指摘を該当行の下に表示します。行番号を押すと、自分のコメントを足せます。\n・確認のあと、コメント付きのレビューや承認を GitHub に送ります。\n・「深掘りする」で、別セッションに詳しいレビューを頼む依頼文を作ります。\n\n【2 回目以降のレビュー】\n・前回自分が付けたコメントごとに、対応済みかどうかの見立てを出します。\n・新しい commit が来たら、前回から変わった部分だけを読み直します。\n\n【使い始めるには】\ngh（ログイン済み）と git、対象リポジトリの clone が要ります。~/.config/pr-review-inbox/config.json に、対象の org と clone の場所を書いてください。詳しい設定は同梱の README.md にあります。",
+  "description": "自分宛てのレビュー依頼を、Claude が先に読んでおく受け箱です。使う前に「ファイル」タブの README.md を読んでください。\n\n【動き】\n1. 1 時間ごと（平日 8〜17 時、変更可）に、自分にレビュー依頼が来ている PR を集めます。\n2. PR ごとに clone へ worktree を作り、読み取り専用の subagent が差分、PR の会話と CI、lint の出力を読みます。\n3. 終わると通知し、/review-inbox の pane に PR ごとの判定が並びます。\n\n【pane でできること】\n・指摘とコメントの下書きを見て、編集したり外したりする\n・差分ビューで、指摘を行の下に見て、自分の行コメントを足す\n・レビューや承認を GitHub に送る\n・再レビューで、前回の指摘の対応状況を見る。新しい commit の差分だけを読み直す\n\n【必要なもの】\ngh、git、対象リポジトリの clone と、~/.config/pr-review-inbox/config.json（書き方は README.md）",
   "license": "MIT",
   "types": "./types/index.d.ts",
   "userConfig": {
