@@ -37,15 +37,6 @@
 
 `~/.config/pr-review-inbox/config.json` に書きます。`sources` か `repos` のどちらも無いと、何も取得しません。
 
-### どのマシンでも要る指示は mod 本体に書く
-
-mod 本体（`~/.agents/mods/pr-review-inbox/`）は chezmoi で全マシンに同期します。一方、`~/.config/pr-review-inbox/` の config.json と guide.md は、マシンごとに下読みの中身を変えるために、あえて同期しません。
-
-このため、guide.md に足した指示は、そのマシンでしか効きません。
-
-- 観点に依らない reviewer への指示（機械チェックの出力を必ず読む、など）は、mod の prompt（`hooks/reviews.ts`）に書きます。guide.md に書くと、ほかのマシンの下読みでは抜けます。結果の形は変わらないので、抜けに気づきにくいです
-- guide.md には、そのマシンで当てる skill の読み方だけを書きます
-
 ### team で使う最小の例
 
 org 内の依頼をすべて拾い、clone は `~/work/repo/<リポジトリ名>` にある前提です。
@@ -89,8 +80,8 @@ org 内の依頼をすべて拾い、clone は `~/work/repo/<リポジトリ名>
 
 ```json
 "viewpoints": [
-  "~/.agents/skills/testable-design/SKILL.md",
-  "~/.agents/skills/testable-design/references/*.md",
+  "~/.claude/skills/my-review/SKILL.md",
+  "~/.claude/skills/my-review/references/*.md",
   "~/.claude/skills/team-review/**/*.md"
 ]
 ```
@@ -118,7 +109,7 @@ org 内の依頼をすべて拾い、clone は `~/work/repo/<リポジトリ名>
 - どちらも持たないチェックは、変更の中身にかかわらず毎回走ります。`{worktree}` を渡して checkout 全体を走査するチェックはこちらです
 
 ```json
-{ "name": "secure-scan", "argv": ["~/.local/share/mise/shims/node", "~/.agents/skills/secure-dev/tools/bin/secure-scan.ts", "{worktree}", "--out", "{outDir}"], "outputs": ["findings.json"] }
+{ "name": "secure-scan", "argv": ["node", "~/tools/secure-scan.ts", "{worktree}", "--out", "{outDir}"], "outputs": ["findings.json"] }
 ```
 
 - `stdout` を書くと、標準出力を `{outDir}/<stdout>` に保存します
@@ -269,17 +260,11 @@ worktree は下読みが終わっても残り、次のどれかで消えます�
 
 ## セルフレビュー
 
+> 作者の環境向けの実験的な機能です。プラグインの置き場所（`~/.claude/plugins/cache/<marketplace>/pr-review-inbox/<version>/`）はバージョンが上がるたびに変わります。hook に書いたパスがそのたびに壊れるので、今は hook の設定例を載せていません。
+
 自分の PR を作る前に、同じ下読みで自分のブランチを読みます。観点、guide、機械チェック、reviewer への依頼文、結果の受理条件は、レビュー依頼の下読みと同じです。pane には出ません。
 
-PreToolUse hook に次を足すと、Claude Code のセッションが `gh pr create` を打ったときに止めて、下読みの手順を返します。
-
-```json
-{
-  "type": "command",
-  "command": "~/.local/share/mise/installs/node/global/bin/node ~/.agents/mods/pr-review-inbox/tools/self-review.ts gate",
-  "if": "Bash(gh pr create *)"
-}
-```
+`tools/self-review.ts gate` を PreToolUse hook（`if: "Bash(gh pr create *)"`）に登録すると、Claude Code のセッションが `gh pr create` を打ったときに止めて、下読みの手順を返します。
 
 - node は 22.18 以降が要ります。`.ts` をそのまま走らせ、mod の拡張子なしの import を `registerHooks` で解決するためです
 - 止めるのは、origin が `sources` に入っているリポジトリの `gh pr create` だけです。`--dry-run` は止めません
