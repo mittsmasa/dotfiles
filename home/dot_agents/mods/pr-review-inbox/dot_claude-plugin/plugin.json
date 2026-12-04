@@ -1,7 +1,7 @@
 {
   "name": "pr-review-inbox",
-  "version": "0.11.0",
-  "description": "Fetches the pull requests waiting for your review, pre-reads each with a restricted subagent, and lists verdicts and findings in a pane.",
+  "version": "0.11.1",
+  "description": "自分にレビュー依頼が来ている PR を定期的に集め、読み取り専用の subagent に下読みさせて、判定と指摘を pane に並べます。差分ビューで行ごとにコメントを足し、承認やコメントを GitHub に送れます。再レビューでは、前回の指摘が直ったかを追います。新しい commit が来たら、前回からの差分だけを下読みします。観点ファイルや lint などの機械チェックを、下読みに差し込めます。導入後に ~/.config/pr-review-inbox/config.json を作り、/review-inbox で開きます。",
   "license": "MIT",
   "types": "./types/index.d.ts",
   "userConfig": {
