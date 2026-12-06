@@ -28,7 +28,7 @@ git worktree add <repo>/.claude/worktrees/<name> -b worktree-<name>
 
 その後、tmux なら別ペインで対話エージェントを起動して並走させる。bare 環境ならターミナルを別途立ち上げる。
 
-（Claude Code では SessionStart hook `~/.claude/scripts/detect-multiplexer.sh` が新しい worktree 配下に `.serena/` と `.env.local` 系をメインリポジトリから自動コピーする。他エージェントにこの自動コピー機構はないため、必要なら手動でコピーする。）
+新しい worktree には `.serena/` と `.env.local` 系が入らないため、必要ならメインリポジトリから手動でコピーする。
 
 ### 使いどころ
 
