@@ -118,6 +118,9 @@ function world(
     isSearchDown: false,
     // The head `gh pr view` reports for every pull request.
     head: SHA,
+    // The labels `gh pr view` reports; left out, each pull request's stored ones.
+    labels: undefined as string[] | undefined,
+    isRefusingMerge: false,
   }
   // Set, the next read of the saved diff waits for it, so a later read can come back first.
   // `gone` names paths that are not on disk, whatever else is.
@@ -227,6 +230,7 @@ function world(
             title: one.title,
             url: one.url,
             repository: { nameWithOwner: one.key.split('#')[0] },
+            labels: (one.labels ?? []).map(name => ({ name })),
           })),
         )
       : argv.includes('view')
