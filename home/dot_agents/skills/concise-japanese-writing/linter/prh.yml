@@ -1,0 +1,117 @@
+# concise-japanese-writing の表記辞書（textlint-rule-prh）
+# 各エントリの prh: には、対応するルール ID（essence.md / references/review.md）を先頭に書く。
+# 出典: kmuto/textlint-rule-preset-kmu-editing の dict/prh-dic.yml をもとに、ブログ向けに足した。
+version: 1
+rules:
+  # --- G2 ひらがなに開く語
+  - expected: さまざま
+    pattern: 様々
+    prh: "G2: 副詞はひらがなに開く"
+  - expected: すべて
+    pattern: 全て
+    prh: "G2: 副詞はひらがなに開く"
+  - expected: まったく
+    pattern: 全く
+    prh: "G2: 副詞はひらがなに開く"
+  - expected: ときどき
+    pattern: 時々
+    prh: "G2: 副詞はひらがなに開く"
+  - expected: ほとんど
+    pattern: 殆ど
+    prh: "G2: 副詞はひらがなに開く"
+  - expected: あらかじめ
+    pattern: 予め
+    prh: "G2: 副詞はひらがなに開く"
+  - expected: ぜひ
+    pattern: 是非
+    prh: "G2: 副詞はひらがなに開く"
+  - expected: ご存じ
+    pattern: ご存知
+    prh: "G2: ひらがなに開く"
+  - expected: いたし
+    pattern: 致し
+    prh: "G2: 補助動詞はひらがなに開く"
+  - expected: いただ$1
+    pattern: /(?<!山)頂([かきくけこい])/
+    prh: "G2: 補助動詞はひらがなに開く。山頂の意味の「頂き」は漢字のまま"
+  - expected: くださ$1
+    pattern: /下さ([いる])/
+    prh: "G2: 補助動詞はひらがなに開く"
+  - expected: わか$1
+    pattern: /分か([らりるろっ]|れば)/
+    prh: "G2: ひらがなに開く。分離の意味（分かれる）は漢字のまま"
+  - expected: でき$1
+    pattern: /出来([なまるれたず、])/
+    prh: "G2: ひらがなに開く"
+  - expected: あわせ
+    pattern: 併せ
+    prh: "G2: ひらがなに開く"
+  # --- G3 送り仮名・表記の統一
+  - expected: 稼働
+    pattern: 稼動
+    prh: "G3: 表記の統一"
+  - expected: 行$1
+    pattern: /行な([いうえおわっ])/
+    prh: "G3: 送り仮名の統一（行う）"
+  # --- D1 同音異義語・変換ミス
+  - expected: 意外と
+    pattern: /以外と(?=(簡単|難し|早|速|多|少|大き|小さ|楽|良|いい|面白|知られ|すぐ))/
+    prh: "D1: 変換ミス（意外と）"
+  - expected: 経$1
+    pattern: /(?<=(時間|月日|年月|日)が)立([つちっ])/
+    prh: "D1: 変換ミス（時が経つ）"
+  - expected: 対照的
+    pattern: 対象的
+    prh: "D1: 変換ミス（対照的）"
+  - expected: 感心し
+    pattern: 関心し
+    prh: "D1: 変換ミス（感心する）"
+  - expected: 抑え
+    pattern: /(?<=(最小限|最低限|コスト|費用)に)押さえ/
+    prh: "D1: 変換ミス（抑える）"
+  - expected: 初めて
+    pattern: /始めて(?=(知|見|聞|気づ|気付|の))/
+    prh: "D1: 変換ミス（初めて）"
+  # --- B5 さ入れ言葉・二重敬語（ら抜きは preset の no-dropping-the-ra が拾う）
+  - expected: $1せて
+    pattern: /([かがたなばまらわ])させて/
+    prh: "B5: さ入れ言葉"
+  - expected: おっしゃ
+    pattern: おっしゃられ
+    prh: "B5: 二重敬語"
+  - expected: ご覧にな
+    pattern: ご覧になられ
+    prh: "B5: 二重敬語"
+  # --- D3 表記ゆれ（長音を付ける形にそろえる）
+  - expected: ユーザー
+    pattern: /ユーザ(?![ービ])/
+    prh: "D3: 表記ゆれ（ユーザー）"
+  - expected: サーバー
+    pattern: /サーバ(?![ーン])/
+    prh: "D3: 表記ゆれ（サーバー）"
+  # --- D4 全角数字
+  - { expected: "0", pattern: "０", prh: "D4: 数字は半角" }
+  - { expected: "1", pattern: "１", prh: "D4: 数字は半角" }
+  - { expected: "2", pattern: "２", prh: "D4: 数字は半角" }
+  - { expected: "3", pattern: "３", prh: "D4: 数字は半角" }
+  - { expected: "4", pattern: "４", prh: "D4: 数字は半角" }
+  - { expected: "5", pattern: "５", prh: "D4: 数字は半角" }
+  - { expected: "6", pattern: "６", prh: "D4: 数字は半角" }
+  - { expected: "7", pattern: "７", prh: "D4: 数字は半角" }
+  - { expected: "8", pattern: "８", prh: "D4: 数字は半角" }
+  - { expected: "9", pattern: "９", prh: "D4: 数字は半角" }
+  # --- G5 句読点
+  - expected: 、
+    pattern: ，
+    prh: "G5: 読点は「、」"
+  - expected: 。
+    pattern: ．
+    prh: "G5: 句点は「。」"
+  # --- 中黒の並列（3 語以上）。固有名詞の内部（Curry・Howard）は 2 語なので当たらない
+  - expected: $1、$2、
+    pattern: /([一-龠々ァ-ヶー]+)・([一-龠々ァ-ヶー]+)・/
+    prh: "中黒で語を並べない。読点か箇条書きで並べる"
+  # --- ダッシュ（地の文の中にあるもの。表の空欄の「—」だけのセルは当たらない）
+  - expected: 。
+    pattern: /(?<=\S) ?(——|──|―|—) ?(?=\S)/
+    prh: "ダッシュを使わない。補足は（）、言い換えは句点で二文に分ける"

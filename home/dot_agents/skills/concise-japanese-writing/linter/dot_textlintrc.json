@@ -1,0 +1,47 @@
+{
+  "rules": {
+    "preset-ja-technical-writing": {
+      "sentence-length": {
+        "max": 100,
+        "severity": "warning"
+      },
+      "max-ten": {
+        "max": 3,
+        "severity": "warning"
+      },
+      "max-comma": false,
+      "max-kanji-continuous-len": {
+        "max": 6,
+        "severity": "warning"
+      },
+      "no-doubled-joshi": {
+        "severity": "warning"
+      },
+      "ja-no-redundant-expression": {
+        "severity": "warning"
+      },
+      "ja-no-weak-phrase": false,
+      "no-exclamation-question-mark": false,
+      "no-mix-dearu-desumasu": {
+        "preferInHeader": "",
+        "preferInBody": "",
+        "preferInList": "",
+        "strict": false
+      },
+      "ja-no-mixed-period": {
+        "allowPeriodMarks": [
+          "〜",
+          "…",
+          "：",
+          ":"
+        ],
+        "allowEmojiAtEnd": true
+      }
+    },
+    "prh": {
+      "rulePaths": [
+        "./prh.yml"
+      ]
+    }
+  }
+}

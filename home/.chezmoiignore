@@ -37,3 +37,6 @@
 
 # domain-model のチェックが使う依存 - pnpm install で再現できる
 .agents/skills/domain-model/node_modules
+
+# concise-japanese-writing の textlint 一式 - kuromoji の辞書を含めて 83MB。pnpm install で再現できる
+.agents/skills/concise-japanese-writing/linter/node_modules
