@@ -103,6 +103,7 @@ export type Config = {
   clonePath?: string
   profile: RepoConfig['profile']
   schedule: RepoConfig['schedule']
+  mergeLabel?: string
   /** The viewpoint files that are plain files, in reading order; not yet resolved. */
   viewpoints: string[]
   /** What the config file had wrong, shown after a fetch. */
@@ -565,7 +566,7 @@ export async function makeConfig($: EngineInterface, options: Readonly<Record<st
   const home = (await $.env.get('HOME')) ?? ''
   const offset = Number(options.utcOffsetMinutes)
   const text = await $.fs.read(`${home}/${CONFIG_FILE}`).then(String, () => undefined)
-  const { repos, criteria, sources, clonePath, profile, schedule, warnings } = parseConfig(text, home)
+  const { repos, criteria, sources, clonePath, profile, schedule, mergeLabel, warnings } = parseConfig(text, home)
   const picked = await resolveViewpoints(profile.viewpoints, {
     list: path => $.fs.list(path),
     stat: path => $.fs.stat(path),
@@ -579,6 +580,7 @@ export async function makeConfig($: EngineInterface, options: Readonly<Record<st
     ...(clonePath ? { clonePath } : {}),
     profile,
     schedule,
+    ...(mergeLabel ? { mergeLabel } : {}),
     viewpoints: picked.files,
     warnings: [...warnings, ...picked.warnings],
     utcOffsetMinutes: Number.isFinite(offset) ? offset : 0,
@@ -1235,12 +1237,22 @@ export async function requeue($: EngineInterface, config: Config, key: string) {
   await pump($, config)
 }
 
-/** Builds the request the confirm screen shows; nothing is sent here. */
-export async function openConfirm($: EngineInterface, config: Config, key: string, event: ReviewEvent) {
+/**
+ * Builds the request the confirm screen shows; nothing is sent here. With
+ * `merge`, the approval is to be followed by auto-merge.
+ */
+export async function openConfirm(
+  $: EngineInterface,
+  config: Config,
+  key: string,
+  event: ReviewEvent,
+  merge = false,
+) {
   const review = inbox.reviews.find(one => one.key === key)
   const path = review && diffPathOf(config, review)
   if (!review || !path || isSending) return
   if (event === 'COMMENT' ? !canComment(review) : !canApprove(review)) return
+  if (merge && (event !== 'APPROVE' || !canMerge(review, config.mergeLabel))) return
   const diff = await $.fs.read(path).then(String, () => undefined)
   if (diff === undefined) return refreshWithDiff($, config)
   const diffLines = parseDiffLines(diff)
@@ -1252,13 +1264,18 @@ export async function openConfirm($: EngineInterface, config: Config, key: strin
     ...inBody.map(finding => [finding.id, 'body'] as const),
   ])
   const comment = inbox.approveComment ?? DEFAULT_APPROVE_COMMENT
-  await setMode($, { kind: 'confirm', payload: buildReviewPayload(review, diffLines, event, comment, leftLines), placement })
+  await setMode($, {
+    kind: 'confirm',
+    payload: buildReviewPayload(review, diffLines, event, comment, leftLines),
+    placement,
+    ...(merge ? { merge: true as const } : {}),
+  })
 }
 
 /** The approval with the comment as typed: the confirm screen shows it before anything goes. */
-export async function approveWith($: EngineInterface, config: Config, key: string, comment: string) {
+export async function approveWith($: EngineInterface, config: Config, key: string, comment: string, merge = false) {
   await setApproveComment($, comment)
-  await openConfirm($, config, key, 'APPROVE')
+  await openConfirm($, config, key, 'APPROVE', merge)
 }
 
 // Set and cleared synchronously: two presses of 送信する must not both pass.
