@@ -1325,11 +1325,20 @@ export async function send($: EngineInterface, config: Config, key: string) {
       postedEvent: payload.event,
     }
     await patch($, key, one => ({ ...one, ...sent }))
+    // The approval went; auto-merge failing now takes nothing back. It is kept on the review, not thrown.
+    if (mode.merge) {
+      const args = mergeArgs(key, review.headSha)
+      const merged = args ? await run($, args, config) : undefined
+      if (!merged || merged.exitCode !== 0) {
+        mergeError = (merged && firstLine(merged.stderr)) || 'auto-merge を予約できませんでした'
+        await patch($, key, one => ({ ...one, mergeError }))
+      }
+    }
     // Kept beside the result: the same commit coming back must not be sent twice.
     const saved = savedPathsOf(config, review)
     if (saved) {
       await $.process.run(['mkdir', '-p', saved.dir]).catch(() => undefined)
-      await $.fs.write(saved.posted, JSON.stringify(sent)).catch(() => undefined)
+      await $.fs.write(saved.posted, JSON.stringify({ ...sent, ...(mergeError ? { mergeError } : {}) })).catch(() => undefined)
     }
     await removeWorktree($, config, key)
   } catch (failure) {
@@ -1337,11 +1346,11 @@ export async function send($: EngineInterface, config: Config, key: string) {
   } finally {
     isSending = false
   }
-  // A sent review leaves nothing to do: it leaves the list at once.
-  const isDone = error === undefined
+  // A sent review leaves nothing to do: it leaves the list at once. One whose auto-merge failed stays, with why.
+  const isDone = error === undefined && mergeError === undefined
   await mutate($, state => ({
     ...state,
-    mode: error === undefined ? undefined : { kind: 'confirm', payload, placement, error },
+    mode: error === undefined ? undefined : { kind: 'confirm', payload, placement, ...merge, error },
     ...(isDone
       ? {
           selectedKey: undefined,
