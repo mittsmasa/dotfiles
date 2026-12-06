@@ -229,7 +229,7 @@ export const register: Register = (on, options) => {
           <Text weight="medium">送信の確認</Text>
           <Text>
             <Text mono>{name.number}</Text> {name.repo} に{payload.event === 'APPROVE' ? '承認' : 'コメント'}
-            として送ります。
+            {merge ? 'として送り、auto-merge（マージコミット）を予約します。' : 'として送ります。'}
           </Text>
           <Text size="caption" dimColor>
             インライン {payload.comments.length} 件 · {payload.body === undefined ? '本文なし' : '本文あり'}
@@ -655,7 +655,7 @@ export const register: Register = (on, options) => {
     }
 
     const detail = (review: Review) => {
-      const actions = actionsOf(review, state.withDiff.includes(review.key))
+      const actions = actionsOf(review, state.withDiff.includes(review.key), ready.mergeLabel)
       const isSendable = review.status === 'done' && review.postedAt === undefined
       // A pending request shows what was built: its findings are not changed under it.
       const isEditable = isSendable && pending === undefined
@@ -702,6 +702,11 @@ export const register: Register = (on, options) => {
                 {verdict}
               </Text>
             </Box>
+            {review.mergeError !== undefined && (
+              <Text key="merge-error" color="error">
+                承認は送りました。auto-merge を予約できませんでした: {review.mergeError}
+              </Text>
+            )}
           </Box>
           {review.history && (
             <Text key="history" size="caption" dimColor>
@@ -804,6 +809,7 @@ export const register: Register = (on, options) => {
               review,
               pending.payload,
               pending.kind === 'sending',
+              pending.merge === true,
               pending.kind === 'confirm' ? pending.error : undefined,
             )}
           {pending === undefined && actions.includes('approve') && heading('PR コメント')}
@@ -818,6 +824,19 @@ export const register: Register = (on, options) => {
                 submitLabel="承認して送る"
                 onInput={value => void setApproveComment($, value)}
                 onSubmit={value => void approveWith($, ready, review.key, value)}
+              />
+            </Box>
+          )}
+          {pending === undefined && actions.includes('merge') && (
+            <Box flexDirection="row" marginTop="xs">
+              {/* The same confirm as an approval: auto-merge is named there before anything goes. */}
+              <Button
+                key="approve-merge"
+                variant="secondary"
+                label="承認して auto-merge"
+                onPress={() =>
+                  void approveWith($, ready, review.key, state.approveComment ?? DEFAULT_APPROVE_COMMENT, true)
+                }
               />
             </Box>
           )}
@@ -860,7 +879,7 @@ export const register: Register = (on, options) => {
                   {name.number}
                 </Text>{' '}
                 <Text size="caption" dimColor>
-                  {name.repo}
+                  {[name.repo, ...(review.labels ?? [])].join(' · ')}
                 </Text>
               </Button>
               <Text size="caption" color={tone}>
