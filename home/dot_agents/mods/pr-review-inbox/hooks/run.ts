@@ -1293,15 +1293,24 @@ export async function send($: EngineInterface, config: Config, key: string) {
   if (!review || !slot || !head || !isOpen(review)) return
   if (mode?.kind !== 'confirm' || inbox.selectedKey !== key || isSending) return
   const { payload, placement } = mode
+  // Carried through sending and back to the confirm on a failure, so a second press still merges.
+  const merge = mode.merge === true ? { merge: true as const } : {}
+  const mergeLabel = config.mergeLabel
   if (payload.commit_id !== review.headSha) return
+  if (mode.merge && (payload.event !== 'APPROVE' || mergeLabel === undefined)) return
   isSending = true
   let error: string | undefined
+  let mergeError: string | undefined
   try {
-    await mutate($, state => ({ ...state, mode: { kind: 'sending', payload, placement } }))
+    await mutate($, state => ({ ...state, mode: { kind: 'sending', payload, placement, ...merge } }))
     const current = await run($, head, config)
     if (current.exitCode !== 0) throw new Error(firstLine(current.stderr) || 'PR の状態を確認できません')
     if (headOf(current.stdout) !== review.headSha) {
       throw new Error('PR が更新されています。もう一度レビューしてから送ってください')
+    }
+    // The label is read again now: one taken off since the search stops the whole request.
+    if (mode.merge && !headLabelsOf(current.stdout).includes(mergeLabel as string)) {
+      throw new Error(`ラベル「${mergeLabel}」が外れています。承認だけなら「承認して送る」を使ってください`)
     }
     const dir = `${config.dataDir}/payloads/${slot}`
     const payloadPath = `${dir}/${review.headSha}.json`
