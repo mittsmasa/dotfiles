@@ -509,10 +509,10 @@ const found = (severity: 'blocker' | 'recommended' | 'suggestion', over: object 
 test('a row takes the colour of its heaviest finding still adopted', async () => {
   expect(toneOf(review({ findings: [found('suggestion'), found('blocker')] }))).toBe('error')
   expect(toneOf(review({ findings: [found('recommended'), found('suggestion')] }))).toBe('warning')
-  expect(toneOf(review({ findings: [found('suggestion')] }))).toBe('subtle')
+  expect(toneOf(review({ findings: [found('suggestion')] }))).toBe('suggestion')
   expect(toneOf(review({ findings: [] }))).toBe('success')
   // A finding taken out no longer weighs on the row.
-  expect(toneOf(review({ findings: [found('blocker', { isAdopted: false }), found('suggestion')] }))).toBe('subtle')
+  expect(toneOf(review({ findings: [found('blocker', { isAdopted: false }), found('suggestion')] }))).toBe('suggestion')
   expect(toneOf(review({ findings: [found('recommended')], postedAt: 'x', postedEvent: 'APPROVE' }))).toBe('success')
   expect(toneOf(review({ status: 'queued' }))).toBe('inactive')
   expect(toneOf(review({ status: 'reviewing' }))).toBe('inactive')
