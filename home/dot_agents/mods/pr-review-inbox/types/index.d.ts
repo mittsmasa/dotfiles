@@ -89,6 +89,8 @@ export type Review = {
   postedAt?: string
   postedUrl?: string
   postedEvent?: ReviewEvent
+  /** Why auto-merge could not be set after the approval went; the approval itself stands. */
+  mergeError?: string
 }
 
 /** The two reviews this mod can send; it has no way to request changes. */
@@ -98,8 +100,9 @@ export type ReviewEvent = 'COMMENT' | 'APPROVE'
 export type Mode =
   | { kind: 'edit'; id: string }
   | { kind: 'add'; place: string; at?: { file: string; line: number; side?: 'LEFT' }; error?: string }
-  | { kind: 'confirm'; payload: ReviewPayload; placement: Placement; error?: string }
-  | { kind: 'sending'; payload: ReviewPayload; placement: Placement }
+  // `merge`: the approval is followed by auto-merge (a merge commit) once it is sent.
+  | { kind: 'confirm'; payload: ReviewPayload; placement: Placement; merge?: true; error?: string }
+  | { kind: 'sending'; payload: ReviewPayload; placement: Placement; merge?: true }
 
 /**
  * Where each adopted finding of a request goes, by finding id: on a line of
