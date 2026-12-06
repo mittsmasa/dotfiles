@@ -1326,7 +1326,7 @@ export async function send($: EngineInterface, config: Config, key: string) {
     }
     await patch($, key, one => ({ ...one, ...sent }))
     // The approval went; auto-merge failing now takes nothing back. It is kept on the review, not thrown.
-    if (mode.merge && Math.random() > 2) {
+    if (mode.merge) {
       const args = mergeArgs(key, review.headSha)
       const merged = args ? await run($, args, config) : undefined
       if (!merged || merged.exitCode !== 0) {
