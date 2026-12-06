@@ -68,6 +68,8 @@ export type Review = {
   author?: string
   /** The pull request's size as GitHub counts it; absent until a fetch brings it. */
   lines?: { added: number; removed: number; files: number }
+  /** The pull request's label names, as the last search read them; absent on a review kept from before. */
+  labels?: string[]
   status: 'queued' | 'reviewing' | 'done' | 'failed'
   failReason?: string
   agentId?: string
