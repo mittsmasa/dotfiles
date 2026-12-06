@@ -7,8 +7,11 @@ import {
   buildReviewPayload,
   canApprove,
   canComment,
+  canMerge,
   editComment,
   headArgs,
+  headLabelsOf,
+  mergeArgs,
   parseDiffLines,
   parseLeftLines,
   parsePlace,
@@ -320,7 +323,35 @@ test('the request goes to the pull request the key names', async () => {
     'gh', 'api', '--method', 'POST', 'repos/acme/widgets/pulls/12/reviews', '--input', '/data/p.json',
   ])
   expect(headArgs('acme/widgets#12')).toEqual([
-    'gh', 'pr', 'view', '12', '-R', 'acme/widgets', '--json', 'headRefOid',
+    'gh', 'pr', 'view', '12', '-R', 'acme/widgets', '--json', 'headRefOid,labels',
   ])
   expect(postArgs('not a key', '/data/p.json')).toBe(undefined)
+})
+
+test('approve-and-merge is offered only on an approvable pull request that carries the configured label', async () => {
+  const labelled = review({ labels: ['frontend', 'auto-merge-ok'] })
+  expect(canMerge(labelled, 'auto-merge-ok')).toBe(true)
+  expect(canMerge(labelled, undefined)).toBe(false)
+  expect(canMerge(review({ labels: ['frontend'] }), 'auto-merge-ok')).toBe(false)
+  expect(canMerge(review(), 'auto-merge-ok')).toBe(false)
+  // A blocker still adopted holds back the approval, and so the merge.
+  expect(canMerge(review({ labels: ['auto-merge-ok'], findings: [finding({ severity: 'blocker' })] }), 'auto-merge-ok')).toBe(false)
+  expect(actionsOf(labelled, true, 'auto-merge-ok')).toEqual(['comment', 'approve', 'merge'])
+  expect(actionsOf(labelled, true)).toEqual(['comment', 'approve'])
+})
+
+test('auto-merge always asks for a merge commit, held to the approved head', async () => {
+  expect(mergeArgs('acme/widgets#12', SHA)).toEqual([
+    'gh', 'pr', 'merge', '12', '-R', 'acme/widgets', '--auto', '--merge', '--match-head-commit', SHA,
+  ])
+  expect(mergeArgs('acme/widgets#12', SHA)).not.toContain('--squash')
+  expect(mergeArgs('acme/widgets#12', SHA)).not.toContain('--rebase')
+  expect(mergeArgs('not a key', SHA)).toBe(undefined)
+  expect(mergeArgs('acme/widgets#12', 'main')).toBe(undefined)
+})
+
+test('the labels gh pr view reports are read by name', async () => {
+  expect(headLabelsOf(JSON.stringify({ headRefOid: SHA, labels: [{ name: 'a' }, { name: 'b' }] }))).toEqual(['a', 'b'])
+  expect(headLabelsOf(JSON.stringify({ headRefOid: SHA }))).toEqual([])
+  expect(headLabelsOf('{')).toEqual([])
 })
