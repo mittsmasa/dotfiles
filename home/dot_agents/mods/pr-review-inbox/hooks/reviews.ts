@@ -1042,7 +1042,7 @@ export function toneOf(review: Review): Tone {
   return heaviest ? SEVERITY_TONE[heaviest] : 'success'
 }
 
-const TONE_ORDER: readonly Tone[] = ['error', 'warning', 'subtle', 'success', 'inactive']
+const TONE_ORDER: readonly Tone[] = ['error', 'warning', 'suggestion', 'success', 'inactive']
 
 /** The band takes the heaviest tone among what is unread. */
 export function bandTone(reviews: readonly Review[]): Tone {
