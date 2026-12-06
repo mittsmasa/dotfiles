@@ -674,6 +674,11 @@ export const register: Register = (on, options) => {
         <Box flexDirection="column">
           <Box flexDirection="column" marginTop="sm">
             {headline(review)}
+            {(review.labels ?? []).length > 0 && (
+              <Text key="labels" size="caption" dimColor>
+                ラベル: {(review.labels ?? []).join(' · ')}
+              </Text>
+            )}
             <Text>{review.title}</Text>
             <Box flexDirection="row" gap="sm" alignItems="center" flexWrap="wrap" marginTop="xs">
               {isGithubUrl(review.url) && (
