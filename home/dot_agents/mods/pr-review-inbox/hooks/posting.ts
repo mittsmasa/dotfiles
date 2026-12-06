@@ -221,16 +221,28 @@ export function canApprove(review: Review): boolean {
   )
 }
 
-export type Action = 'comment' | 'approve' | 'rereview' | 'posted' | 'approved'
+/**
+ * Approved and then merged: only where the config names a label and the pull
+ * request carries it, and never past what holds back an approval.
+ */
+export function canMerge(review: Review, mergeLabel: string | undefined): boolean {
+  return mergeLabel !== undefined && canApprove(review) && (review.labels ?? []).includes(mergeLabel)
+}
+
+export type Action = 'comment' | 'approve' | 'merge' | 'rereview' | 'posted' | 'approved'
 
 /** The send controls a review's detail shows, in order. */
-export function actionsOf(review: Review, hasDiff: boolean): Action[] {
+export function actionsOf(review: Review, hasDiff: boolean, mergeLabel?: string): Action[] {
   if (review.postedAt !== undefined) return [review.postedEvent === 'APPROVE' ? 'approved' : 'posted']
   if (review.status !== 'done') return []
   // Without the saved diff no finding can be placed on a line.
   if (!hasDiff) return ['rereview']
 
-  return [...(canComment(review) ? ['comment' as const] : []), ...(canApprove(review) ? ['approve' as const] : [])]
+  return [
+    ...(canComment(review) ? ['comment' as const] : []),
+    ...(canApprove(review) ? ['approve' as const] : []),
+    ...(canMerge(review, mergeLabel) ? ['merge' as const] : []),
+  ]
 }
 
 // ---- the request ----
