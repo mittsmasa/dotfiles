@@ -1060,6 +1060,8 @@ export const SEVERITY_TONE: Readonly<Record<Severity, Tone>> = {
 export function toneOf(review: Review): Tone {
   if (review.status === 'failed') return 'error'
   if (review.status !== 'done') return 'inactive'
+  // Approved, but auto-merge was not set: still something for me to do.
+  if (review.mergeError !== undefined) return 'error'
   if (review.postedEvent === 'APPROVE') return 'success'
   const adopted = review.findings.filter(finding => finding.isAdopted && finding.source !== 'human')
   const heaviest = SEVERITIES.find(severity => adopted.some(finding => finding.severity === severity))
