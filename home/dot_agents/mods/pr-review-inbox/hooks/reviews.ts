@@ -164,6 +164,7 @@ export function parseConfig(text: string | undefined, home: string): RepoConfig 
     ...(clonePath ? { clonePath } : {}),
     profile,
     schedule,
+    ...(mergeLabel ? { mergeLabel } : {}),
     warnings: [...warnings, ...profileWarnings, ...scheduleWarnings],
   }
 }
@@ -212,7 +213,7 @@ export const SEARCH_LIMIT = 50
 export function buildSearchArgv(source: string): string[] {
   return [
     'gh', 'search', 'prs', '--review-requested=@me', '--state=open', '--draft=false', '--limit', String(SEARCH_LIMIT),
-    '--json', 'number,title,url,repository',
+    '--json', 'number,title,url,repository,labels',
     source.includes('/') ? '--repo' : '--owner', source,
   ]
 }
@@ -475,7 +476,7 @@ export function toBodyMarkdown(raw: string): string {
 type CommandOutput = { exitCode: number; stdout: string }
 type Fetched = Pick<
   Review,
-  'key' | 'title' | 'url' | 'body' | 'headSha' | 'baseRefName' | 'files' | 'lines' | 'author'
+  'key' | 'title' | 'url' | 'body' | 'headSha' | 'baseRefName' | 'files' | 'lines' | 'author' | 'labels'
 >
 
 function parseJson(text: string): unknown {
@@ -528,6 +529,21 @@ function authorOf(detail: Record<string, unknown>): string | undefined {
   return login.replace(/^app\//, '') || undefined
 }
 
+/**
+ * The names of a pull request's labels, as gh lists them. Anyone who can
+ * triage the repository names a label, so one carrying a control character
+ * (an escape that could redraw the row) is dropped, not drawn.
+ */
+export function labelsOf(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+
+  return raw.flatMap(label => {
+    const name = isRecord(label) ? label.name : undefined
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: the control characters are what is refused
+    return typeof name === 'string' && name !== '' && !/[\u0000-\u001f\u007f-\u009f]/.test(name) ? [name] : []
+  })
+}
+
 /** A pull request's size on one line, as the detail's heading carries it. */
 export function linesText(lines: Review['lines']): string | undefined {
   return lines ? `+${lines.added} −${lines.removed} · ${lines.files} ファイル` : undefined
@@ -564,6 +580,7 @@ function toFetched(
       // Missing counts are no failed fetch either: the heading goes without them.
       lines: linesOf(detail),
       author: authorOf(detail),
+      labels: labelsOf(row.labels),
     })
   }
 
@@ -593,6 +610,8 @@ export function selectQueued(
         body: one.body,
         lines: one.lines ?? existing.lines,
         author: one.author ?? existing.author,
+        // Labels come and go without a new commit: the latest search is what they are.
+        labels: one.labels,
       }
     }
 
