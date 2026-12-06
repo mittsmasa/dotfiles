@@ -1159,8 +1159,9 @@ export function threadsHeading(history: History, followups: readonly Followup[])
 export function rowLabel(review: Review, utcOffsetMinutes: number): string {
   if (review.postedAt === undefined) return statusLabel(review)
   const sent = review.postedEvent === 'APPROVE' ? '承認済み' : '送信済み'
+  const merge = review.mergeError === undefined ? '' : ' · マージ予約失敗'
 
-  return `${sent} ${clockText(review.postedAt, utcOffsetMinutes)}`
+  return `${sent} ${clockText(review.postedAt, utcOffsetMinutes)}${merge}`
 }
 
 /** The reviewer's findings by severity; a person's own added comments carry none. */
