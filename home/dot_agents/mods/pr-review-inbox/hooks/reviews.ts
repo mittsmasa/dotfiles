@@ -1019,7 +1019,7 @@ export function statusLabel(review: Review): string {
 // ---- how heavy a row reads: the colour of its left edge ----
 
 /** Theme colour names, so a row reads the same in light and dark. */
-export type Tone = 'error' | 'warning' | 'subtle' | 'success' | 'inactive'
+export type Tone = 'error' | 'warning' | 'suggestion' | 'success' | 'inactive'
 
 /** How a severity is written on a comment and a finding's tags. */
 export const severityTag = (severity: Severity) => `[${severity}]`
@@ -1027,7 +1027,8 @@ export const severityTag = (severity: Severity) => `[${severity}]`
 export const SEVERITY_TONE: Readonly<Record<Severity, Tone>> = {
   blocker: 'error',
   recommended: 'warning',
-  suggestion: 'subtle',
+  // Blue, not grey: grey is a review still waiting or running.
+  suggestion: 'suggestion',
 }
 
 /** The heaviest finding still adopted; green with none, and once approved. */
