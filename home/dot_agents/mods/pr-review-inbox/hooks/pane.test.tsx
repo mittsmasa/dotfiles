@@ -2717,19 +2717,19 @@ test('承認して auto-merge は、mergeLabel のラベルが付いた承認で
   await ui.unmount()
 })
 
-test('ラベルが無い、blocker を採用中、mergeLabel を書いていない PR には承認して auto-merge が出ない', async ($, on) => {
-  for (const [one, config] of [
-    [mergeable({ labels: ['frontend'] }), MERGE_CONFIG],
-    [mergeable({ findings: [finding({ severity: 'blocker' })] }), MERGE_CONFIG],
-    [mergeable(), CONFIG_TEXT],
-  ] as const) {
+for (const [name, one, config] of [
+  ['mergeLabel のラベルが無い', mergeable({ labels: ['frontend'] }), MERGE_CONFIG],
+  ['blocker を採用中の', mergeable({ findings: [finding({ severity: 'blocker' })] }), MERGE_CONFIG],
+  ['mergeLabel を設定していないときの', mergeable(), CONFIG_TEXT],
+] as const) {
+  test(`${name} PR には承認して auto-merge が出ない`, async ($, on) => {
     const { clock } = world(on, [one], {}, undefined, config)
     await begin($, clock)
     const ui = await openDetail($, clock)
     expect(await ui.find({ key: 'approve-merge' })).toBe(undefined)
     await ui.unmount()
-  }
-})
+  })
+}
 
 test('承認して auto-merge は、確認のあと承認を送り、マージコミットで auto-merge を予約する', async ($, on) => {
   const { clock, calls } = world(on, [mergeable()], {}, undefined, MERGE_CONFIG)
