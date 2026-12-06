@@ -94,6 +94,8 @@ export type RepoConfig = {
   clonePath?: string
   profile: Profile
   schedule: Schedule
+  /** The label that puts 承認して auto-merge on a pull request; none, no such button. */
+  mergeLabel?: string
   /** What in the file was dropped, for the pane to show. */
   warnings: string[]
 }
@@ -144,6 +146,8 @@ export function parseConfig(text: string | undefined, home: string): RepoConfig 
   else if (raw.clonePath !== undefined) warnings.push('clonePath に {repo} が無い')
   const { profile, warnings: profileWarnings } = parseProfile(raw.review, home)
   const { schedule, warnings: scheduleWarnings } = parseSchedule(raw.schedule)
+  const mergeLabel = typeof raw.mergeLabel === 'string' && raw.mergeLabel.trim() !== '' ? raw.mergeLabel.trim() : undefined
+  if (raw.mergeLabel !== undefined && mergeLabel === undefined) warnings.push('mergeLabel が空でない文字列でない')
   const criteria = Object.fromEntries(
     Object.entries(isRecord(raw.criteria) ? raw.criteria : {}).flatMap(([name, entry]) => {
       if (!isRecord(entry) || typeof entry.path !== 'string' || !entry.path) return []
