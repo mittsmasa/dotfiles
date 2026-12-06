@@ -539,7 +539,6 @@ export function labelsOf(raw: unknown): string[] {
 
   return raw.flatMap(label => {
     const name = isRecord(label) ? label.name : undefined
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: the control characters are what is refused
     return typeof name === 'string' && name !== '' && !/[\u0000-\u001f\u007f-\u009f]/.test(name) ? [name] : []
   })
 }
