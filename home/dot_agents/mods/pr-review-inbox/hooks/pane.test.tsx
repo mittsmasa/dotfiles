@@ -241,6 +241,7 @@ function world(
             // Each pull request's own description and size, as stored.
             body: reviews.find(one => one.key === `${argv[5]}#${argv[3]}`)?.body ?? null,
             ...sizeOf(reviews.find(one => one.key === `${argv[5]}#${argv[3]}`)),
+            labels: (github.labels ?? reviews.find(one => one.key === `${argv[5]}#${argv[3]}`)?.labels ?? []).map(name => ({ name })),
           })
         : argv.includes('get-url')
           ? 'git@github.com:acme/widgets.git'
@@ -269,16 +270,24 @@ function world(
     const isHistory = argv.some(one => one.includes('reviewThreads'))
     const isSearchFailing = argv.includes('search') && github.isSearchDown
     const isNoAncestor = argv.includes('--is-ancestor') && disk.isDiverged
+    const isMergeRefused = argv[1] === 'pr' && argv[2] === 'merge' && github.isRefusingMerge
     const isFailing =
       (isHistory ? github.isHistoryDown : argv.includes('graphql') && github.isDown) ||
       isRefused ||
       isSearchFailing ||
-      isNoAncestor
+      isNoAncestor ||
+      isMergeRefused
     const answer = {
       value: {
         exitCode: isFailing ? 1 : 0,
         stdout: isFailing ? '' : stdout,
-        stderr: isRefused ? 'HTTP 422' : isFailing ? 'HTTP 502' : '',
+        stderr: isRefused
+          ? 'HTTP 422'
+          : isMergeRefused
+            ? 'Merge method merge commits are not allowed on this repository'
+            : isFailing
+              ? 'HTTP 502'
+              : '',
         isStdoutTruncated: false,
         isStderrTruncated: false,
       },
