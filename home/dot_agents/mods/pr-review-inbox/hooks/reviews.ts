@@ -873,7 +873,7 @@ function withResult(review: Review, json: Record<string, unknown>, now: Date): R
 }
 
 /** What a sent review leaves beside its result, so a reused result stays sent. */
-export type Posted = { postedAt: string; postedUrl?: string; postedEvent: ReviewEvent }
+export type Posted = { postedAt: string; postedUrl?: string; postedEvent: ReviewEvent; mergeError?: string }
 
 export function toPosted(raw: unknown): Posted | undefined {
   if (!isRecord(raw) || typeof raw.postedAt !== 'string') return undefined
@@ -883,6 +883,9 @@ export function toPosted(raw: unknown): Posted | undefined {
     postedAt: raw.postedAt,
     postedUrl: typeof raw.postedUrl === 'string' && raw.postedUrl.startsWith('https://github.com/') ? raw.postedUrl : undefined,
     postedEvent: raw.postedEvent,
+    ...(raw.postedEvent === 'APPROVE' && typeof raw.mergeError === 'string' && raw.mergeError !== ''
+      ? { mergeError: raw.mergeError }
+      : {}),
   }
 }
 
