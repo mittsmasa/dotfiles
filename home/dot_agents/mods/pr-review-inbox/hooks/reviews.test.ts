@@ -200,6 +200,62 @@ test('a pull request gone from the search is dropped, unless it is being reviewe
   expect(selectQueued([fetched(SHA_B)], [busy])).toEqual([busy])
 })
 
+test('a label is kept by name; one that is not a string or carries a control character is dropped', async () => {
+  expect(labelsOf([{ name: 'frontend', color: 'ff0000' }, { name: 'bug' }])).toEqual(['frontend', 'bug'])
+  expect(labelsOf([{ name: 3 }, {}, 'bug', { name: '' }])).toEqual([])
+  expect(labelsOf([{ name: '\u001b[31mred' }, { name: 'tab\there' }, { name: 'c1\u0085' }, { name: 'ok' }])).toEqual(['ok'])
+  expect(labelsOf(undefined)).toEqual([])
+})
+
+test('the search brings each pull request its labels', async () => {
+  expect(buildSearchArgv('acme')).toContain('number,title,url,repository,labels')
+  const search = {
+    exitCode: 0,
+    stdout: JSON.stringify([
+      { number: 12, title: 't', url: 'u', repository: { nameWithOwner: 'acme/widgets' }, labels: [{ name: 'bug' }] },
+    ]),
+  }
+  const view = { key: KEY, exitCode: 0, stdout: JSON.stringify({ headRefOid: SHA_A, baseRefName: 'main', files: [] }) }
+
+  expect(applyFetchResult({ search, views: [view] }, []).map(one => one.labels)).toEqual([['bug']])
+})
+
+test('labels follow the latest search even at the same head: an old one does not stay', async () => {
+  const kept = selectQueued([{ ...fetched(SHA_A), labels: ['auto-merge-ok'] }], [review({ labels: ['wip'] })])
+
+  expect(kept.map(one => [one.status, one.labels])).toEqual([['done', ['auto-merge-ok']]])
+  expect(selectQueued([{ ...fetched(SHA_A), labels: [] }], [review({ labels: ['wip'] })])[0]?.labels).toEqual([])
+})
+
+test('mergeLabel is read as a non-empty string; anything else is a warning and no label', async () => {
+  const config = (mergeLabel: unknown) => parseConfig(JSON.stringify({ sources: ['acme'], mergeLabel }), '/Users/me')
+
+  expect(config('auto-merge-ok').mergeLabel).toBe('auto-merge-ok')
+  expect(config('auto-merge-ok').warnings).toEqual([])
+  for (const bad of ['', '  ', 3, ['a']]) {
+    expect(config(bad).mergeLabel).toBe(undefined)
+    expect(config(bad).warnings).toEqual(['mergeLabel が空でない文字列でない'])
+  }
+  expect('mergeLabel' in parseConfig(JSON.stringify({ sources: ['acme'] }), '/Users/me')).toBe(false)
+})
+
+test('an approval whose auto-merge failed says so on its row, in red', async () => {
+  const approved = review({ postedAt: '2026-11-09T01:42:00.000Z', postedEvent: 'APPROVE' })
+
+  expect(rowLabel(approved, JST)).toBe('承認済み 10:42')
+  expect(rowLabel({ ...approved, mergeError: 'auto-merge is not allowed' }, JST)).toBe('承認済み 10:42 · マージ予約失敗')
+  expect(toneOf(approved)).toBe('success')
+  expect(toneOf({ ...approved, mergeError: 'x' })).toBe('error')
+})
+
+test('what was saved on sending brings back a failed auto-merge, on an approval only', async () => {
+  const saved = { postedAt: '2026-11-09T01:42:00.000Z', postedEvent: 'APPROVE', mergeError: 'not allowed' }
+
+  expect(toPosted(saved)?.mergeError).toBe('not allowed')
+  expect(toPosted({ ...saved, mergeError: undefined })).not.toHaveProperty('mergeError')
+  expect(toPosted({ ...saved, postedEvent: 'COMMENT' })).not.toHaveProperty('mergeError')
+})
+
 test('a fetch that failed anywhere leaves the stored reviews as they were', async () => {
   const stored = [review()]
   const search = {
