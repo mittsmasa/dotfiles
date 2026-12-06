@@ -2670,6 +2670,149 @@ test('承認できない PR では PR コメント欄が出ない', async ($, on
   await ui.unmount()
 })
 
+// ---- labels, and approving with auto-merge ----
+
+const MERGE_CONFIG = JSON.stringify({ repos: { 'acme/widgets': '~/src/widgets' }, mergeLabel: 'auto-merge-ok' })
+const mergeable = (over: Partial<Review> = {}) =>
+  review({ labels: ['frontend', 'auto-merge-ok'], findings: [finding({ severity: 'recommended', isAdopted: false })], ...over })
+const isMergeCall = (argv: readonly string[]) => argv[1] === 'pr' && argv[2] === 'merge'
+const isPostCall = (argv: readonly string[]) => argv.includes('POST')
+
+async function approveAndMerge(
+  ui: { press: (target: { key: string }) => Promise<unknown> },
+  clock: { settle: () => Promise<void> },
+) {
+  await ui.press({ key: 'approve-merge' })
+  await clock.settle()
+  await ui.press({ key: 'send' })
+  await clock.settle()
+}
+
+test('ラベルは一覧の行でリポジトリ名の横に、詳細では見出しの下に出る', async ($, on) => {
+  const { clock } = world(on, [mergeable()])
+  await begin($, clock)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /^widgets · frontend · auto-merge-ok$/ })).toBeDefined()
+  await ui.press({ key: `row:${KEY}` })
+  await clock.settle()
+  expect(await ui.find({ type: 'Text', text: /^ラベル: frontend · auto-merge-ok$/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('ラベルの無い PR の詳細には、ラベルの行が出ない', async ($, on) => {
+  const { clock } = world(on, [review()])
+  await begin($, clock)
+
+  const ui = await openDetail($, clock)
+  expect(await ui.find({ type: 'Text', text: /ラベル:/ })).toBe(undefined)
+  await ui.unmount()
+})
+
+test('承認して auto-merge は、mergeLabel のラベルが付いた承認できる PR にだけ出る', async ($, on) => {
+  const { clock } = world(on, [mergeable()], {}, undefined, MERGE_CONFIG)
+  await begin($, clock)
+  const ui = await openDetail($, clock)
+  expect((await ui.find({ key: 'approve-merge' }))?.props.label).toBe('承認して auto-merge')
+  await ui.unmount()
+})
+
+test('ラベルが無い、blocker を採用中、mergeLabel を書いていない PR には承認して auto-merge が出ない', async ($, on) => {
+  for (const [one, config] of [
+    [mergeable({ labels: ['frontend'] }), MERGE_CONFIG],
+    [mergeable({ findings: [finding({ severity: 'blocker' })] }), MERGE_CONFIG],
+    [mergeable(), CONFIG_TEXT],
+  ] as const) {
+    const { clock } = world(on, [one], {}, undefined, config)
+    await begin($, clock)
+    const ui = await openDetail($, clock)
+    expect(await ui.find({ key: 'approve-merge' })).toBe(undefined)
+    await ui.unmount()
+  }
+})
+
+test('承認して auto-merge は、確認のあと承認を送り、マージコミットで auto-merge を予約する', async ($, on) => {
+  const { clock, calls } = world(on, [mergeable()], {}, undefined, MERGE_CONFIG)
+  await begin($, clock)
+
+  const ui = await openDetail($, clock)
+  await ui.press({ key: 'approve-merge' })
+  await clock.settle()
+  expect(await ui.find({ type: 'Text', text: /auto-merge（マージコミット）を予約します/ })).toBeDefined()
+  expect(calls.argv.filter(isMergeCall)).toEqual([])
+  await ui.press({ key: 'send' })
+  await clock.settle()
+
+  const order = calls.argv.flatMap(argv => (isPostCall(argv) ? ['post'] : isMergeCall(argv) ? ['merge'] : []))
+  expect(order).toEqual(['post', 'merge'])
+  expect(calls.argv.find(isMergeCall)).toEqual([
+    'gh', 'pr', 'merge', '12', '-R', 'acme/widgets', '--auto', '--merge', '--match-head-commit', SHA,
+  ])
+  // Done: it leaves the list, as any sent review does.
+  expect(await ui.find({ key: 'back-to-list' })).toBe(undefined)
+  expect(JSON.parse(calls.written[`${SAVED}.posted.json`] ?? '{}')).not.toHaveProperty('mergeError')
+  await ui.unmount()
+})
+
+test('送る直前にラベルが外れていたら、承認もマージも送らない', async ($, on) => {
+  const { clock, calls, github } = world(on, [mergeable()], {}, undefined, MERGE_CONFIG)
+  await begin($, clock)
+  github.labels = ['frontend']
+
+  const ui = await openDetail($, clock)
+  await approveAndMerge(ui, clock)
+
+  expect(calls.argv.filter(isPostCall)).toEqual([])
+  expect(calls.argv.filter(isMergeCall)).toEqual([])
+  expect((await ui.find({ type: 'Text', text: /送信できませんでした/ }))?.text).toContain('ラベル「auto-merge-ok」が外れています')
+  await ui.unmount()
+})
+
+test('承認が送れなければマージは走らず、もう一度送るとマージまで走る', async ($, on) => {
+  const { clock, calls, github } = world(on, [mergeable()], {}, undefined, MERGE_CONFIG)
+  await begin($, clock)
+  github.isRefusingReviews = true
+
+  const ui = await openDetail($, clock)
+  await approveAndMerge(ui, clock)
+  expect((await ui.find({ type: 'Text', text: /送信できませんでした/ }))?.text).toBe('送信できませんでした: HTTP 422')
+  expect(calls.argv.filter(isMergeCall)).toEqual([])
+  // The confirm it went back to still merges.
+  expect(await ui.find({ type: 'Text', text: /auto-merge（マージコミット）を予約します/ })).toBeDefined()
+
+  github.isRefusingReviews = false
+  await ui.press({ key: 'send' })
+  await clock.settle()
+  expect(calls.argv.filter(isMergeCall)).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('auto-merge の予約だけ失敗したら、承認済みのまま一覧に残り、理由が出る', async ($, on) => {
+  const { clock, calls, github, store } = world(on, [mergeable()], {}, undefined, MERGE_CONFIG)
+  await begin($, clock)
+  github.isRefusingMerge = true
+
+  const ui = await openDetail($, clock)
+  await approveAndMerge(ui, clock)
+
+  expect(calls.argv.filter(isPostCall)).toHaveLength(1)
+  expect((await ui.find({ type: 'Text', text: /auto-merge を予約できませんでした/ }))?.text).toBe(
+    '承認は送りました。auto-merge を予約できませんでした: Merge method merge commits are not allowed on this repository',
+  )
+  // Not the confirm of a failed send: the approval went.
+  expect(await ui.find({ type: 'Text', text: /送信できませんでした/ })).toBe(undefined)
+  expect(await ui.find({ key: 'send' })).toBe(undefined)
+  const kept = (store.get('inbox') as { reviews: Review[] }).reviews.find(one => one.key === KEY)
+  expect(kept?.isRead).toBe(false)
+  expect(kept?.postedEvent).toBe('APPROVE')
+  expect(JSON.parse(calls.written[`${SAVED}.posted.json`] ?? '{}').mergeError).toContain('not allowed')
+
+  await ui.press({ key: 'back-to-list' })
+  await clock.settle()
+  expect(await ui.find({ type: 'Text', text: /承認済み \d+:\d+ · マージ予約失敗/ })).toBeDefined()
+  await ui.unmount()
+})
+
 // ---- the config file ----
 
 test('with no config file, nothing is fetched and the pane says where to set one', async ($, on) => {
