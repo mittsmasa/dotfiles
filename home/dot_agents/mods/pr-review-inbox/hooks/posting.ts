@@ -2,7 +2,7 @@
 // what the request holds. The sending itself is in run.ts.
 import type { Finding, Review, ReviewEvent, ReviewPayload } from '../types'
 import { pathOfRow } from './diff'
-import { parseKey, severityTag } from './reviews'
+import { labelsOf, parseKey, severityTag } from './reviews'
 
 // ---- adopting, editing, adding ----
 
@@ -262,7 +262,22 @@ export function headArgs(key: string): string[] | undefined {
   const parsed = parseKey(key)
   if (!parsed) return undefined
 
-  return ['gh', 'pr', 'view', String(parsed.number), '-R', parsed.fullName, '--json', 'headRefOid']
+  return ['gh', 'pr', 'view', String(parsed.number), '-R', parsed.fullName, '--json', 'headRefOid,labels']
+}
+
+/**
+ * Auto-merge with a merge commit, held to the head that was approved. Never
+ * squash or rebase: a repository that allows no merge commit refuses it, and
+ * that refusal is shown rather than worked around.
+ */
+export function mergeArgs(key: string, headSha: string): string[] | undefined {
+  const parsed = parseKey(key)
+  if (!parsed || !/^[0-9a-f]{40}$/.test(headSha)) return undefined
+
+  return [
+    'gh', 'pr', 'merge', String(parsed.number), '-R', parsed.fullName,
+    '--auto', '--merge', '--match-head-commit', headSha,
+  ]
 }
 
 function field(stdout: string, name: string): string | undefined {
@@ -276,4 +291,13 @@ function field(stdout: string, name: string): string | undefined {
 }
 
 export const headOf = (stdout: string) => field(stdout, 'headRefOid')
+
+/** The labels `gh pr view --json labels` reports, read as the search's are. */
+export function headLabelsOf(stdout: string): string[] {
+  try {
+    return labelsOf((JSON.parse(stdout) as Record<string, unknown>).labels)
+  } catch {
+    return []
+  }
+}
 export const postedUrlOf = (stdout: string) => field(stdout, 'html_url')
