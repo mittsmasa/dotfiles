@@ -1239,7 +1239,7 @@ export async function requeue($: EngineInterface, config: Config, key: string) {
 
 /**
  * Builds the request the confirm screen shows; nothing is sent here. With
- * `merge`, the approval is to be followed by auto-merge.
+ * `merge`, the approval is to be followed by a merge.
  */
 export async function openConfirm(
   $: EngineInterface,
@@ -1325,12 +1325,12 @@ export async function send($: EngineInterface, config: Config, key: string) {
       postedEvent: payload.event,
     }
     await patch($, key, one => ({ ...one, ...sent }))
-    // The approval went; auto-merge failing now takes nothing back. It is kept on the review, not thrown.
+    // The approval went; the merge failing now takes nothing back. It is kept on the review, not thrown.
     if (mode.merge) {
       const args = mergeArgs(key, review.headSha)
       const merged = args ? await run($, args, config) : undefined
       if (!merged || merged.exitCode !== 0) {
-        mergeError = (merged && firstLine(merged.stderr)) || 'auto-merge を予約できませんでした'
+        mergeError = (merged && firstLine(merged.stderr)) || 'マージできませんでした'
         await patch($, key, one => ({ ...one, mergeError }))
       }
     }
@@ -1346,7 +1346,7 @@ export async function send($: EngineInterface, config: Config, key: string) {
   } finally {
     isSending = false
   }
-  // A sent review leaves nothing to do: it leaves the list at once. One whose auto-merge failed stays, with why.
+  // A sent review leaves nothing to do: it leaves the list at once. One whose merge failed stays, with why.
   const isDone = error === undefined && mergeError === undefined
   await mutate($, state => ({
     ...state,
