@@ -8,10 +8,10 @@
   },
   "packageRules": [
     {
-      "description": "npm は skill 同梱ツールの ~/.agents workspace を対象にする。slide のテンプレートは対象外",
+      "description": "slide skill の slidev と playwright-chromium は組で動くので、まとめて 1 PR で上げる",
       "matchManagers": ["npm"],
-      "matchFileNames": ["home/dot_agents/skills/slide/**"],
-      "enabled": false
+      "matchFileNames": ["home/dot_agents/skills/slide/package.json"],
+      "groupName": "slide"
     }
   ],
   "minimumReleaseAge": "7 days",

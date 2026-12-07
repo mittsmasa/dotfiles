@@ -6,7 +6,7 @@ accepts_args: true
 
 # /slide - スライドデッキ生成
 
-モノトーンデザインのスライドデッキを Slidev で作り、`slidev export` で PDF にする。デザイン(CSS・レイアウト・Key Message コンポーネント)は [assets/slidev-template/](assets/slidev-template/) に固定してあり、本文は `slides.md` に Markdown で書く。
+モノトーンデザインのスライドデッキを Slidev で作り、`slidev export` で PDF にする。デザイン(CSS・レイアウト・Key Message コンポーネント)はローカルテーマ [theme/](theme/) に固定してある。Slidev 本体は skill の [package.json](package.json) に書き、`~/.agents` の pnpm workspace(lockfile とクールダウンを共有)で入れる。デッキ側は `slides.md` 1 枚だけを持ち、依存を持たない。
 
 ## 入力
 
@@ -15,9 +15,9 @@ accepts_args: true
 ## ワークフロー
 
 1. **構成設計** — スライド構成案を提示、ユーザー承認を得る(骨子 `slide.md` があればそれに従う)
-2. **デッキ作成** — テンプレートを `slides/` にコピーして `pnpm install`。手順と環境のクセは [references/slidev.md](references/slidev.md)
-3. **本文執筆** — `slides/slides.md` を下記デザインシステムに沿って書く。テンプレート同梱の `slides.md` はコンポーネントのショーケースなので、読んでから上書きする
-4. **export** — `pnpm pdf`(→ `deck.pdf`)と `pnpm png`(→ `png/*.png`)。sandbox 外で実行する
+2. **デッキ作成** — `~/.agents/skills/slide/assets/slides.md` を `slides/slides.md` にコピーする。デッキ側で `pnpm install` はしない。手順と環境のクセは [references/slidev.md](references/slidev.md)
+3. **本文執筆** — `slides/slides.md` を下記デザインシステムに沿って書く。コピーした `slides.md` はコンポーネントのショーケースなので、読んでから上書きする(headmatter の `theme:` 行は残す)
+4. **export** — 毎回、先に `~/.agents` を `--frozen-lockfile` で入れ直してから、skill の slidev でデッキを書き出す(→ `deck.pdf` / `png/*.png`)。コマンドは [references/slidev.md](references/slidev.md)。sandbox 外で実行する
 5. **目視検証** — `png/*.png` を開いて確認。問題あれば `slides.md` を直して再 export
 
 骨子 `slide.md`(slide-outline skill が作る)と Slidev の本文 `slides.md` は別ファイル。取り違えない。
@@ -46,7 +46,7 @@ accepts_args: true
 - サイズ: 1280x720(16:9)。headmatter の `canvasWidth: 1280` で固定
 - フォント: Noto Sans JP(headmatter の `fonts` で Google Fonts から読み込む)
 - カラー: #1A1A1A / #555 / #999 / #F9F9F9 / #FFF
-- 実装: [style.css](assets/slidev-template/style.css)、見本: [slides.md](assets/slidev-template/slides.md)
+- 実装: [style.css](theme/style.css)、見本: [slides.md](assets/slides.md.tmpl)
 
 ### 共通構造
 
@@ -103,4 +103,4 @@ h2 + h3 で約 120px 使うため、見出し付きスライドの本文領域�
 
 ### CSS の自由度
 
-Slidev は Vue + UnoCSS 上で動くので、HTML/CSS のフル機能が使える(疑似要素、SVG、インライン style)。ただし色・サイズ・部品の見た目は `style.css` のクラスを使い、slides.md 側で新しい見た目を発明しない。足りない部品はテンプレートの `style.css` に足してからショーケースにも載せる。
+Slidev は Vue + UnoCSS 上で動くので、HTML/CSS のフル機能が使える(疑似要素、SVG、インライン style)。ただし色・サイズ・部品の見た目は `style.css` のクラスを使い、slides.md 側で新しい見た目を発明しない。足りない部品はテーマの `style.css` に足してから、ショーケース(`assets/slides.md.tmpl`)にも載せる。

@@ -4,8 +4,10 @@ packages:
   - 'skills/*'
   - 'skills/*/tools'
   - 'skills/*/linter'
-  # コピーして使うテンプレート。自前の pnpm-workspace.yaml を持つ
-  - '!skills/slide/**'
 
 # 公開から 7 日（10080 分）は新しいパッケージをインストール対象にしない（サプライチェーン対策）
 minimumReleaseAge: 10080
+
+allowBuilds:
+  # slide skill の export に使う Chromium を postinstall で取得する
+  playwright-chromium: true

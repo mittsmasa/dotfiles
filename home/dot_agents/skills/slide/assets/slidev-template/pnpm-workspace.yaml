@@ -1,3 +1,0 @@
-# playwright-chromium の postinstall(Chromium 取得)を許可する。無いと pnpm install が exit 1 になる
-allowBuilds:
-  playwright-chromium: true
