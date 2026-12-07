@@ -2709,11 +2709,11 @@ test('ラベルの無い PR の詳細には、ラベルの行が出ない', asyn
   await ui.unmount()
 })
 
-test('承認して auto-merge は、mergeLabel のラベルが付いた承認できる PR にだけ出る', async ($, on) => {
+test('承認してマージは、mergeLabel のラベルが付いた承認できる PR にだけ出る', async ($, on) => {
   const { clock } = world(on, [mergeable()], {}, undefined, MERGE_CONFIG)
   await begin($, clock)
   const ui = await openDetail($, clock)
-  expect((await ui.find({ key: 'approve-merge' }))?.props.label).toBe('承認して auto-merge')
+  expect((await ui.find({ key: 'approve-merge' }))?.props.label).toBe('承認してマージ')
   await ui.unmount()
 })
 
@@ -2722,7 +2722,7 @@ for (const [name, one, config] of [
   ['blocker を採用中の', mergeable({ findings: [finding({ severity: 'blocker' })] }), MERGE_CONFIG],
   ['mergeLabel を設定していないときの', mergeable(), CONFIG_TEXT],
 ] as const) {
-  test(`${name} PR には承認して auto-merge が出ない`, async ($, on) => {
+  test(`${name} PR には承認してマージが出ない`, async ($, on) => {
     const { clock } = world(on, [one], {}, undefined, config)
     await begin($, clock)
     const ui = await openDetail($, clock)
@@ -2731,14 +2731,14 @@ for (const [name, one, config] of [
   })
 }
 
-test('承認して auto-merge は、確認のあと承認を送り、マージコミットで auto-merge を予約する', async ($, on) => {
+test('承認してマージは、確認のあと承認を送り、その場でマージコミットでマージする', async ($, on) => {
   const { clock, calls } = world(on, [mergeable()], {}, undefined, MERGE_CONFIG)
   await begin($, clock)
 
   const ui = await openDetail($, clock)
   await ui.press({ key: 'approve-merge' })
   await clock.settle()
-  expect(await ui.find({ type: 'Text', text: /auto-merge（マージコミット）を予約します/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /続けてマージ（マージコミット）します/ })).toBeDefined()
   expect(calls.argv.filter(isMergeCall)).toEqual([])
   await ui.press({ key: 'send' })
   await clock.settle()
@@ -2746,7 +2746,7 @@ test('承認して auto-merge は、確認のあと承認を送り、マージ�
   const order = calls.argv.flatMap(argv => (isPostCall(argv) ? ['post'] : isMergeCall(argv) ? ['merge'] : []))
   expect(order).toEqual(['post', 'merge'])
   expect(calls.argv.find(isMergeCall)).toEqual([
-    'gh', 'pr', 'merge', '12', '-R', 'acme/widgets', '--auto', '--merge', '--match-head-commit', SHA,
+    'gh', 'pr', 'merge', '12', '-R', 'acme/widgets', '--merge', '--match-head-commit', SHA,
   ])
   // Done: it leaves the list, as any sent review does.
   expect(await ui.find({ key: 'back-to-list' })).toBe(undefined)
@@ -2778,7 +2778,7 @@ test('承認が送れなければマージは走らず、もう一度送ると�
   expect((await ui.find({ type: 'Text', text: /送信できませんでした/ }))?.text).toBe('送信できませんでした: HTTP 422')
   expect(calls.argv.filter(isMergeCall)).toEqual([])
   // The confirm it went back to still merges.
-  expect(await ui.find({ type: 'Text', text: /auto-merge（マージコミット）を予約します/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /続けてマージ（マージコミット）します/ })).toBeDefined()
 
   github.isRefusingReviews = false
   await ui.press({ key: 'send' })
@@ -2787,7 +2787,7 @@ test('承認が送れなければマージは走らず、もう一度送ると�
   await ui.unmount()
 })
 
-test('auto-merge の予約だけ失敗したら、承認済みのまま一覧に残り、理由が出る', async ($, on) => {
+test('マージだけ失敗したら、承認済みのまま一覧に残り、理由が出る', async ($, on) => {
   const { clock, calls, github, store } = world(on, [mergeable()], {}, undefined, MERGE_CONFIG)
   await begin($, clock)
   github.isRefusingMerge = true
@@ -2796,8 +2796,8 @@ test('auto-merge の予約だけ失敗したら、承認済みのまま一覧に
   await approveAndMerge(ui, clock)
 
   expect(calls.argv.filter(isPostCall)).toHaveLength(1)
-  expect((await ui.find({ type: 'Text', text: /auto-merge を予約できませんでした/ }))?.text).toBe(
-    '承認は送りました。auto-merge を予約できませんでした: Merge method merge commits are not allowed on this repository',
+  expect((await ui.find({ type: 'Text', text: /マージできませんでした/ }))?.text).toBe(
+    '承認は送りました。マージできませんでした: Merge method merge commits are not allowed on this repository',
   )
   // Not the confirm of a failed send: the approval went.
   expect(await ui.find({ type: 'Text', text: /送信できませんでした/ })).toBe(undefined)
@@ -2809,7 +2809,7 @@ test('auto-merge の予約だけ失敗したら、承認済みのまま一覧に
 
   await ui.press({ key: 'back-to-list' })
   await clock.settle()
-  expect(await ui.find({ type: 'Text', text: /承認済み \d+:\d+ · マージ予約失敗/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /承認済み \d+:\d+ · マージ失敗/ })).toBeDefined()
   await ui.unmount()
 })
 
