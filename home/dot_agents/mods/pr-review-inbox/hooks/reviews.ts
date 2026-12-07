@@ -94,7 +94,7 @@ export type RepoConfig = {
   clonePath?: string
   profile: Profile
   schedule: Schedule
-  /** The label that puts 承認して auto-merge on a pull request; none, no such button. */
+  /** The label that puts 承認してマージ on a pull request; none, no such button. */
   mergeLabel?: string
   /** What in the file was dropped, for the pane to show. */
   warnings: string[]
@@ -1060,7 +1060,7 @@ export const SEVERITY_TONE: Readonly<Record<Severity, Tone>> = {
 export function toneOf(review: Review): Tone {
   if (review.status === 'failed') return 'error'
   if (review.status !== 'done') return 'inactive'
-  // Approved, but auto-merge was not set: still something for me to do.
+  // Approved, but not merged: still something for me to do.
   if (review.mergeError !== undefined) return 'error'
   if (review.postedEvent === 'APPROVE') return 'success'
   const adopted = review.findings.filter(finding => finding.isAdopted && finding.source !== 'human')
@@ -1161,7 +1161,7 @@ export function threadsHeading(history: History, followups: readonly Followup[])
 export function rowLabel(review: Review, utcOffsetMinutes: number): string {
   if (review.postedAt === undefined) return statusLabel(review)
   const sent = review.postedEvent === 'APPROVE' ? '承認済み' : '送信済み'
-  const merge = review.mergeError === undefined ? '' : ' · マージ予約失敗'
+  const merge = review.mergeError === undefined ? '' : ' · マージ失敗'
 
   return `${sent} ${clockText(review.postedAt, utcOffsetMinutes)}${merge}`
 }
