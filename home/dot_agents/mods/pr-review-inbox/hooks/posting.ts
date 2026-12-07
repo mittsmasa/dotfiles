@@ -266,9 +266,10 @@ export function headArgs(key: string): string[] | undefined {
 }
 
 /**
- * Auto-merge with a merge commit, held to the head that was approved. Never
- * squash or rebase: a repository that allows no merge commit refuses it, and
- * that refusal is shown rather than worked around.
+ * A merge now, with a merge commit, held to the head that was approved. Not
+ * auto-merge: a repository may turn that off. Never squash or rebase either: a
+ * repository that allows no merge commit, or a pull request whose checks have
+ * not passed, refuses it, and that refusal is shown rather than worked around.
  */
 export function mergeArgs(key: string, headSha: string): string[] | undefined {
   const parsed = parseKey(key)
@@ -276,7 +277,7 @@ export function mergeArgs(key: string, headSha: string): string[] | undefined {
 
   return [
     'gh', 'pr', 'merge', String(parsed.number), '-R', parsed.fullName,
-    '--auto', '--merge', '--match-head-commit', headSha,
+    '--merge', '--match-head-commit', headSha,
   ]
 }
 
