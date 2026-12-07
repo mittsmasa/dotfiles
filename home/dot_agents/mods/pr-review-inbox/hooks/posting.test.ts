@@ -340,10 +340,12 @@ test('approve-and-merge is offered only on an approvable pull request that carri
   expect(actionsOf(labelled, true)).toEqual(['comment', 'approve'])
 })
 
-test('auto-merge always asks for a merge commit, held to the approved head', async () => {
+test('the merge goes now, always as a merge commit, held to the approved head', async () => {
   expect(mergeArgs('acme/widgets#12', SHA)).toEqual([
-    'gh', 'pr', 'merge', '12', '-R', 'acme/widgets', '--auto', '--merge', '--match-head-commit', SHA,
+    'gh', 'pr', 'merge', '12', '-R', 'acme/widgets', '--merge', '--match-head-commit', SHA,
   ])
+  // Auto-merge may be turned off in a repository: it is not asked for.
+  expect(mergeArgs('acme/widgets#12', SHA)).not.toContain('--auto')
   expect(mergeArgs('acme/widgets#12', SHA)).not.toContain('--squash')
   expect(mergeArgs('acme/widgets#12', SHA)).not.toContain('--rebase')
   expect(mergeArgs('not a key', SHA)).toBe(undefined)
