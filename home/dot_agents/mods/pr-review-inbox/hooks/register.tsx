@@ -229,7 +229,7 @@ export const register: Register = (on, options) => {
           <Text weight="medium">送信の確認</Text>
           <Text>
             <Text mono>{name.number}</Text> {name.repo} に{payload.event === 'APPROVE' ? '承認' : 'コメント'}
-            {merge ? 'として送り、auto-merge（マージコミット）を予約します。' : 'として送ります。'}
+            {merge ? 'として送り、続けてマージ（マージコミット）します。' : 'として送ります。'}
           </Text>
           <Text size="caption" dimColor>
             インライン {payload.comments.length} 件 · {payload.body === undefined ? '本文なし' : '本文あり'}
@@ -709,7 +709,7 @@ export const register: Register = (on, options) => {
             </Box>
             {review.mergeError !== undefined && (
               <Text key="merge-error" color="error">
-                承認は送りました。auto-merge を予約できませんでした: {review.mergeError}
+                承認は送りました。マージできませんでした: {review.mergeError}
               </Text>
             )}
           </Box>
@@ -834,11 +834,11 @@ export const register: Register = (on, options) => {
           )}
           {pending === undefined && actions.includes('merge') && (
             <Box flexDirection="row" marginTop="xs">
-              {/* The same confirm as an approval: auto-merge is named there before anything goes. */}
+              {/* The same confirm as an approval: the merge is named there before anything goes. */}
               <Button
                 key="approve-merge"
                 variant="secondary"
-                label="承認して auto-merge"
+                label="承認してマージ"
                 onPress={() =>
                   void approveWith($, ready, review.key, state.approveComment ?? DEFAULT_APPROVE_COMMENT, true)
                 }
