@@ -8,7 +8,7 @@
   },
   "packageRules": [
     {
-      "description": "npm は testable-design skill の tools だけを対象にする。slide のテンプレートは対象外",
+      "description": "npm は skill 同梱ツールの ~/.agents workspace を対象にする。slide のテンプレートは対象外",
       "matchManagers": ["npm"],
       "matchFileNames": ["home/dot_agents/skills/slide/**"],
       "enabled": false

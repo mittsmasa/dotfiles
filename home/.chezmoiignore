@@ -32,11 +32,7 @@
 # workflow の md 成果物 - 実データなので同期しない
 .claude/workflow
 
-# skill 同梱ツールの依存 - テストと型チェック用。pnpm install で再現できる
-.agents/skills/testable-design/tools/node_modules
-
-# domain-model のチェックが使う依存 - pnpm install で再現できる
-.agents/skills/domain-model/node_modules
-
-# concise-japanese-writing の textlint 一式 - kuromoji の辞書を含めて 83MB。pnpm install で再現できる
-.agents/skills/concise-japanese-writing/linter/node_modules
+# skill 同梱ツールの依存 - ~/.agents の pnpm workspace で入れる。pnpm install で再現できる
+# concise-japanese-writing の textlint は kuromoji の辞書を含めて 83MB
+.agents/node_modules
+.agents/skills/**/node_modules

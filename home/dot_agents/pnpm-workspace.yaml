@@ -1,0 +1,11 @@
+# skill 同梱ツールの依存を 1 つの lockfile とクールダウン設定で管理する
+# ツールは skill 直下か、skill の tools/ または linter/ に置く
+packages:
+  - 'skills/*'
+  - 'skills/*/tools'
+  - 'skills/*/linter'
+  # コピーして使うテンプレート。自前の pnpm-workspace.yaml を持つ
+  - '!skills/slide/**'
+
+# 公開から 7 日（10080 分）は新しいパッケージをインストール対象にしない（サプライチェーン対策）
+minimumReleaseAge: 10080

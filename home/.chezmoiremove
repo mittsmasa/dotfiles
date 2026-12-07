@@ -1,0 +1,8 @@
+# skill ごとの pnpm workspace は ~/.agents の workspace にまとめた。
+# 残っていると、そちらが workspace の root になって分断されるので消す
+.agents/skills/concise-japanese-writing/linter/pnpm-workspace.yaml
+.agents/skills/concise-japanese-writing/linter/pnpm-lock.yaml
+.agents/skills/domain-model/pnpm-workspace.yaml
+.agents/skills/domain-model/pnpm-lock.yaml
+.agents/skills/testable-design/tools/pnpm-workspace.yaml
+.agents/skills/testable-design/tools/pnpm-lock.yaml
