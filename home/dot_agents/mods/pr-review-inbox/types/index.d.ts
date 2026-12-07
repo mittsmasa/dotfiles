@@ -89,7 +89,7 @@ export type Review = {
   postedAt?: string
   postedUrl?: string
   postedEvent?: ReviewEvent
-  /** Why auto-merge could not be set after the approval went; the approval itself stands. */
+  /** Why the merge after the approval did not go; the approval itself stands. */
   mergeError?: string
 }
 
@@ -100,7 +100,7 @@ export type ReviewEvent = 'COMMENT' | 'APPROVE'
 export type Mode =
   | { kind: 'edit'; id: string }
   | { kind: 'add'; place: string; at?: { file: string; line: number; side?: 'LEFT' }; error?: string }
-  // `merge`: the approval is followed by auto-merge (a merge commit) once it is sent.
+  // `merge`: the approval is followed by a merge (a merge commit) once it is sent.
   | { kind: 'confirm'; payload: ReviewPayload; placement: Placement; merge?: true; error?: string }
   | { kind: 'sending'; payload: ReviewPayload; placement: Placement; merge?: true }
 
