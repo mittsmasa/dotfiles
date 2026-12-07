@@ -2670,7 +2670,7 @@ test('承認できない PR では PR コメント欄が出ない', async ($, on
   await ui.unmount()
 })
 
-// ---- labels, and approving with auto-merge ----
+// ---- labels, and approving then merging ----
 
 const MERGE_CONFIG = JSON.stringify({ repos: { 'acme/widgets': '~/src/widgets' }, mergeLabel: 'auto-merge-ok' })
 const mergeable = (over: Partial<Review> = {}) =>
