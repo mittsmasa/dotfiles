@@ -28,7 +28,7 @@ function wideSecretEnv(text: string): RuleHit[] {
     if (!m) return;
     const keyIndent = m[1].length + (m[2]?.length ?? 0);
     while (stack.length > 0 && stack[stack.length - 1].indent >= keyIndent) stack.pop();
-    if (m[3] === 'env' && m[4].trim() === '') {
+    if (m[3] === 'env' && /^\s*(?:#.*)?$/.test(m[4])) {
       const parents = stack.map((s) => s.key);
       if (!parents.some((k) => k === 'steps' || k === 'services' || k === 'container')) envIndent = keyIndent;
     }

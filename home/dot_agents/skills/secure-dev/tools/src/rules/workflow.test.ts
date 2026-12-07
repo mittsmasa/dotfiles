@@ -14,6 +14,11 @@ const cases: Array<[string, string, Array<[string, number]>]> = [
     [['ci/secrets-wide-env', 6]],
   ],
   [
+    '行末コメント付きの env: もブロックとして読む',
+    'jobs:\n  build:\n    env: # shared\n      TOKEN: ${{ secrets.TOKEN }}\n    steps: []\n',
+    [['ci/secrets-wide-env', 4]],
+  ],
+  [
     'step レベルの env は報告しない',
     'jobs:\n  build:\n    steps:\n      - name: deploy\n        env:\n          TOKEN: ${{ secrets.TOKEN }}\n        run: ./deploy.sh\n',
     [],

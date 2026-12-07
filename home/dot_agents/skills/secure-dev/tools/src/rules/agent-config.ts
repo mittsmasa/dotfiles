@@ -24,12 +24,22 @@ function lineOf(text: string, needle: string): number {
 }
 
 /** `npx -y pkg` などで実行するパッケージ名を取り出す。バージョンが付いていれば undefined */
+/** npm の厳密なバージョン（`1.2.3`、`1.2.3-beta.1`）。dist-tag と範囲指定は含まない */
+const NPM_EXACT = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+/** PEP 440 の厳密なバージョン（`0.4.0`、`1.0rc1`、`1.0.post1`）。`*` と範囲指定は含まない */
+const PY_EXACT = /^\d+(?:\.\d+)*(?:[-_.]?[A-Za-z]+\d*)*(?:\+[0-9A-Za-z.]+)?$/;
+
+/** 厳密なバージョンで固定されていないパッケージ指定を返す。dist-tag（`@latest`）や範囲指定（`@^1.2.3`、`==1.*`）は未固定とみなす */
 function unpinnedPackage(runner: string, args: string[]): string | undefined {
   const from = args.indexOf('--from');
   const pkg = runner === 'uvx' && from >= 0 ? args[from + 1] : args.find((a) => !a.startsWith('-'));
   if (pkg === undefined) return undefined;
-  if (runner === 'uvx') return /==|@/.test(pkg) ? undefined : pkg;
-  return /^(@[^/]+\/)?[^@]+@.+/.test(pkg) ? undefined : pkg;
+  if (runner === 'uvx') {
+    const m = pkg.match(/^[A-Za-z0-9._-]+(?:\[[^\]]*\])?(?:===?|@)(.+)$/);
+    return m && PY_EXACT.test(m[1]) ? undefined : pkg;
+  }
+  const m = pkg.match(/^(?:@[^/]+\/)?[^@]+@(.+)$/);
+  return m && NPM_EXACT.test(m[1]) ? undefined : pkg;
 }
 
 function mcpServers(ctx: FileCtx): RuleHit[] {
@@ -44,7 +54,7 @@ function mcpServers(ctx: FileCtx): RuleHit[] {
     const args = [...inline, ...(Array.isArray(server.args) ? server.args.filter((a): a is string => typeof a === 'string') : [])];
     const pkg = unpinnedPackage(runner, args);
     if (pkg === undefined) return [];
-    return [{ rule: 'agent/unpinned-mcp', kind: 'symptom' as const, line: lineOf(ctx.text, `"${name}"`), message: `MCP サーバ ${name} が ${runner} ${pkg} をバージョン無しで実行する。起動のたびに最新版が入る` }];
+    return [{ rule: 'agent/unpinned-mcp', kind: 'symptom' as const, line: lineOf(ctx.text, `"${name}"`), message: `MCP サーバ ${name} が ${runner} ${pkg} を厳密なバージョンで固定せずに実行する。起動のたびに別の版が入りうる` }];
   });
 }
 

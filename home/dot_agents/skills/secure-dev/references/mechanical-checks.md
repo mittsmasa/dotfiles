@@ -77,7 +77,7 @@ zizmor と gitleaks は、走査先の設定で検出を止められないよう
 | `shell/pipe-to-shell` | symptom | `curl` / `wget` の出力を `sh` / `bash` に渡す（Dockerfile、workflow、シェルスクリプト） | 第三者のコード |
 | `container/host-access` | symptom | `.github/` 外の YAML の `privileged: true`、`hostNetwork` / `hostPID` / `hostIPC`、`hostPath`、`docker.sock`、`allowPrivilegeEscalation: true`、`runAsUser: 0`、compose の `network_mode: host` / `pid: host` / `user: root` | ホストから離す |
 | `ci/secrets-wide-env` | candidate | workflow / job レベルの `env:` で `secrets.` を参照（step、`services`、`container` の `env:` は除く） | 秘匿情報を必要な step にだけ渡す |
-| `agent/unpinned-mcp` | symptom | MCP 設定の `npx` / `bunx` / `pnpx` / `uvx` で、パッケージにバージョン指定が無い | 第三者のコード |
+| `agent/unpinned-mcp` | symptom | MCP 設定の `npx` / `bunx` / `pnpx` / `uvx` で、パッケージが厳密なバージョンで固定されていない（バージョン無し、dist-tag、範囲指定） | 第三者のコード |
 | `agent/broad-permission` | symptom | Claude Code の `bypassPermissions` と `Bash` の全許可、Codex の `approval_policy = "never"` / `sandbox_mode = "danger-full-access"`、`--dangerously-skip-permissions` などのフラグ | 不可逆な操作の統制 |
 | `open-on-run/auto-run` | candidate | `.vscode/tasks.json` の `folderOpen`、devcontainer の `initializeCommand` / `postCreateCommand` など | 開くと動く設定 |
 
@@ -90,7 +90,7 @@ zizmor と gitleaks は、走査先の設定で検出を止められないよう
 - `docker/unpinned-base`: `ARG` で組み立てたイメージ名も報告する。digest を `ARG` の既定値に入れているなら、その行を確かめる
 - `docker/root-user`: ベースイメージの既定ユーザーが非 root（distroless の `nonroot` タグなど）なら問題ない。nginx などは root で起動して worker を落とす作りもあるので、イメージの既定を確かめる
 - `ci/secrets-wide-env`: 全 step が使う値（プライベートレジストリの読み取りトークンなど）もある。どの step が使うかを見て、step の `env:` に寄せられるかを判断する
-- `agent/unpinned-mcp`: npm のタグ（`@latest`）もバージョン付きとして扱う。`@latest` は固定にならないので、見つけたら別に指摘する
+- `agent/unpinned-mcp`: 厳密なバージョン（npm は `@1.2.3`、uvx は `==0.4.0` / `@0.4.0`）だけを固定済みとみなす。dist-tag（`@latest`、`@next`）と範囲指定（`^`、`~`、`>=`、`*`、`1.x`、`==1.*`）は報告する
 - `inventory` の skill はディレクトリ単位にまとめている
 
 ## 外部ツールが受け持つ確認項目
