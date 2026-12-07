@@ -239,16 +239,16 @@ test('mergeLabel is read as a non-empty string; anything else is a warning and n
   expect('mergeLabel' in parseConfig(JSON.stringify({ sources: ['acme'] }), '/Users/me')).toBe(false)
 })
 
-test('an approval whose auto-merge failed says so on its row, in red', async () => {
+test('an approval whose merge failed says so on its row, in red', async () => {
   const approved = review({ postedAt: '2026-11-09T01:42:00.000Z', postedEvent: 'APPROVE' })
 
   expect(rowLabel(approved, JST)).toBe('承認済み 10:42')
-  expect(rowLabel({ ...approved, mergeError: 'auto-merge is not allowed' }, JST)).toBe('承認済み 10:42 · マージ予約失敗')
+  expect(rowLabel({ ...approved, mergeError: 'not mergeable' }, JST)).toBe('承認済み 10:42 · マージ失敗')
   expect(toneOf(approved)).toBe('success')
   expect(toneOf({ ...approved, mergeError: 'x' })).toBe('error')
 })
 
-test('what was saved on sending brings back a failed auto-merge, on an approval only', async () => {
+test('what was saved on sending brings back a failed merge, on an approval only', async () => {
   const saved = { postedAt: '2026-11-09T01:42:00.000Z', postedEvent: 'APPROVE', mergeError: 'not allowed' }
 
   expect(toPosted(saved)?.mergeError).toBe('not allowed')
