@@ -79,6 +79,16 @@ const DIFF = [
 const sizeOf = (one: Review | undefined) =>
   one?.lines ? { additions: one.lines.added, deletions: one.lines.removed, changedFiles: one.lines.files } : {}
 
+/** A stored review's conflict and checks as gh reports them: mergeable, and no checks, for one that holds none. */
+const statusOf = (one: Review | undefined) => ({
+  mergeable: one?.isConflicting ? 'CONFLICTING' : 'MERGEABLE',
+  statusCheckRollup: [
+    ...Array.from({ length: one?.checks?.passed ?? 0 }, () => ({ name: 'ok', status: 'COMPLETED', conclusion: 'SUCCESS' })),
+    ...Array.from({ length: one?.checks?.failed ?? 0 }, () => ({ name: 'ng', status: 'COMPLETED', conclusion: 'FAILURE' })),
+    ...Array.from({ length: one?.checks?.pending ?? 0 }, () => ({ name: 'run', status: 'IN_PROGRESS', conclusion: null })),
+  ],
+})
+
 /**
  * The engine beneath the mod: a Monday 11:00 JST, a store holding `reviews`,
  * and a gh whose search lists every stored review at its stored head.
@@ -241,6 +251,7 @@ function world(
             // Each pull request's own description and size, as stored.
             body: reviews.find(one => one.key === `${argv[5]}#${argv[3]}`)?.body ?? null,
             ...sizeOf(reviews.find(one => one.key === `${argv[5]}#${argv[3]}`)),
+            ...statusOf(reviews.find(one => one.key === `${argv[5]}#${argv[3]}`)),
             labels: (github.labels ?? reviews.find(one => one.key === `${argv[5]}#${argv[3]}`)?.labels ?? []).map(name => ({ name })),
           })
         : argv.includes('get-url')
@@ -2688,15 +2699,42 @@ async function approveAndMerge(
   await clock.settle()
 }
 
-test('ラベルは一覧の行でリポジトリ名の横に、詳細では見出しの下に出る', async ($, on) => {
+test('ラベルは一覧の行でリポジトリ名の横に、詳細では見出しの下に、1 つずつチップで出る', async ($, on) => {
   const { clock } = world(on, [mergeable()])
   await begin($, clock)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await ui.find({ type: 'Text', text: /^widgets · frontend · auto-merge-ok$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^widgets$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^frontend$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^auto-merge-ok$/ })).toBeDefined()
   await ui.press({ key: `row:${KEY}` })
   await clock.settle()
-  expect(await ui.find({ type: 'Text', text: /^ラベル: frontend · auto-merge-ok$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^frontend$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^auto-merge-ok$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /ラベル:/ })).toBe(undefined)
+  await ui.unmount()
+})
+
+// ---- the conflict and the checks on a row ----
+
+test('一覧の行に、コンフリクトとチェックの通過・失敗・実行中の数が出る', async ($, on) => {
+  const { clock } = world(on, [review({ isConflicting: true, checks: { passed: 5, failed: 1, pending: 2 } })])
+  await begin($, clock)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /^コンフリクト$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^✓ 5$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^✗ 1$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^… 2$/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('マージできてチェックの無い PR の行には、コンフリクトもチェックの数も出ない', async ($, on) => {
+  const { clock } = world(on, [review()])
+  await begin($, clock)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /コンフリクト|^[✓✗…] \d+$/ })).toBe(undefined)
   await ui.unmount()
 })
 

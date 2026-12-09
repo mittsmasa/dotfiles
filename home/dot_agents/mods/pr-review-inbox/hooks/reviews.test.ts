@@ -8,6 +8,9 @@ import {
   applyFetchResult,
   bandText,
   bandTone,
+  checkStateOf,
+  checksOf,
+  conflictOf,
   conversationArgs,
   conversationFile,
   criteriaFor,
@@ -57,6 +60,7 @@ import {
   isDrained,
   newlyDone,
   toBodyMarkdown,
+  mergeStatusParts,
   rowLabel,
   selectQueued,
   shortName,
@@ -218,6 +222,76 @@ test('the search brings each pull request its labels', async () => {
   const view = { key: KEY, exitCode: 0, stdout: JSON.stringify({ headRefOid: SHA_A, baseRefName: 'main', files: [] }) }
 
   expect(applyFetchResult({ search, views: [view] }, []).map(one => one.labels)).toEqual([['bug']])
+})
+
+test('a check run counts by its conclusion once completed; a commit status by its state; neutral and skipped count as neither', async () => {
+  expect(checkStateOf({ status: 'COMPLETED', conclusion: 'SUCCESS' })).toBe('passed')
+  for (const conclusion of ['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'STALE']) {
+    expect(checkStateOf({ status: 'COMPLETED', conclusion })).toBe('failed')
+  }
+  expect(checkStateOf({ status: 'COMPLETED', conclusion: 'NEUTRAL' })).toBe(undefined)
+  expect(checkStateOf({ status: 'COMPLETED', conclusion: 'SKIPPED' })).toBe(undefined)
+  expect(checkStateOf({ status: 'IN_PROGRESS', conclusion: null })).toBe('pending')
+  expect(checkStateOf({ status: 'QUEUED' })).toBe('pending')
+  expect(checkStateOf({ __typename: 'StatusContext', state: 'SUCCESS' })).toBe('passed')
+  expect(checkStateOf({ __typename: 'StatusContext', state: 'ERROR' })).toBe('failed')
+  expect(checkStateOf({ __typename: 'StatusContext', state: 'FAILURE' })).toBe('failed')
+  expect(checkStateOf({ __typename: 'StatusContext', state: 'PENDING' })).toBe('pending')
+  expect(checkStateOf('x')).toBe(undefined)
+})
+
+test('the checks are counted by outcome; none counted, or no roll-up, is nothing', async () => {
+  const done = (conclusion: string) => ({ status: 'COMPLETED', conclusion })
+  expect(checksOf([done('SUCCESS'), done('SUCCESS'), done('FAILURE'), { status: 'IN_PROGRESS' }, done('SKIPPED')])).toEqual({
+    passed: 2,
+    failed: 1,
+    pending: 1,
+  })
+  expect(checksOf([done('SKIPPED')])).toBe(undefined)
+  expect(checksOf([])).toBe(undefined)
+  expect(checksOf(null)).toBe(undefined)
+})
+
+test('mergeable reads as a conflict or not; while GitHub works it out it is unknown', async () => {
+  expect(conflictOf('CONFLICTING')).toBe(true)
+  expect(conflictOf('MERGEABLE')).toBe(false)
+  expect(conflictOf('UNKNOWN')).toBe(undefined)
+  expect(conflictOf(undefined)).toBe(undefined)
+})
+
+test('a row names the conflict, then the passed, failed and pending checks, leaving out what is zero', async () => {
+  expect(mergeStatusParts({ isConflicting: true, checks: { passed: 3, failed: 0, pending: 2 } })).toEqual([
+    { text: 'コンフリクト', tone: 'error' },
+    { text: '✓ 3', tone: 'success' },
+    { text: '… 2', tone: 'dim' },
+  ])
+  expect(mergeStatusParts({ isConflicting: false, checks: { passed: 0, failed: 1, pending: 0 } })).toEqual([
+    { text: '✗ 1', tone: 'error' },
+  ])
+  expect(mergeStatusParts({})).toEqual([])
+})
+
+test('the view brings the conflict and the checks, and they follow the latest fetch at the same head', async () => {
+  expect(viewArgs(KEY)?.at(-1)).toContain('mergeable,statusCheckRollup')
+  const search = {
+    exitCode: 0,
+    stdout: JSON.stringify([{ number: 12, title: 't', url: 'u', repository: { nameWithOwner: 'acme/widgets' } }]),
+  }
+  const detail = {
+    headRefOid: SHA_A,
+    baseRefName: 'main',
+    files: [],
+    mergeable: 'CONFLICTING',
+    statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }],
+  }
+  const view = { key: KEY, exitCode: 0, stdout: JSON.stringify(detail) }
+  const stored = [review({ isConflicting: false, checks: { passed: 4, failed: 0, pending: 0 } })]
+  const [next] = applyFetchResult({ search, views: [view] }, stored)
+
+  expect([next?.status, next?.isConflicting, next?.checks]).toEqual(['done', true, { passed: 0, failed: 1, pending: 0 }])
+  const unknown = { key: KEY, exitCode: 0, stdout: JSON.stringify({ ...detail, mergeable: 'UNKNOWN', statusCheckRollup: null }) }
+  const [later] = applyFetchResult({ search, views: [unknown] }, [next as Review])
+  expect([later?.isConflicting, later?.checks]).toEqual([undefined, undefined])
 })
 
 test('labels follow the latest search even at the same head: an old one does not stay', async () => {

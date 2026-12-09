@@ -16,6 +16,7 @@ import {
   isDue,
   isGithubUrl,
   linesText,
+  mergeStatusParts,
   rowLabel,
   shortName,
   splitPlace,
@@ -78,6 +79,8 @@ const LINE_NUMBER_WIDTH = 6
 // A row's tint: the theme's own diff colours hide the text on the desktop app,
 // so the tint is a thin wash the text of either theme reads through.
 const TINT = { add: '#2ea04326', remove: '#f8514926' } as const
+// A label's chip: a thin blue wash, as the diff's tint, so either theme's text reads through.
+const LABEL_TINT = '#388bfd33'
 const SEVERITIES = ['blocker', 'recommended', 'suggestion'] as const
 // A text cut to a few lines' worth, with the mark of what was left out.
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text)
@@ -203,6 +206,16 @@ export const register: Register = (on, options) => {
 
     // The left edge of a block: one cell wide, as tall as what stands beside it.
     const bar = (color: string) => <Box width={1} flexShrink={0} backgroundColor={color} />
+
+    // Each label as a chip of its own; nothing for none. The names are the pull request's: drawn as Text alone.
+    const labelChips = (review: Review) =>
+      (review.labels ?? []).map(name => (
+        <Box key={`label:${review.key}:${name}`} flexShrink={0} backgroundColor={LABEL_TINT} paddingX="xs">
+          <Text size="caption" color="suggestion">
+            {name}
+          </Text>
+        </Box>
+      ))
 
     const heading = (text: string) => (
       <Box marginTop="md">
@@ -675,9 +688,9 @@ export const register: Register = (on, options) => {
           <Box flexDirection="column" marginTop="sm">
             {headline(review)}
             {(review.labels ?? []).length > 0 && (
-              <Text key="labels" size="caption" dimColor>
-                ラベル: {(review.labels ?? []).join(' · ')}
-              </Text>
+              <Box key="labels" flexDirection="row" gap="xs" flexWrap="wrap" marginTop="xs">
+                {labelChips(review)}
+              </Box>
             )}
             <Text>{review.title}</Text>
             <Box flexDirection="row" gap="sm" alignItems="center" flexWrap="wrap" marginTop="xs">
@@ -873,20 +886,24 @@ export const register: Register = (on, options) => {
     const row = (review: Review) => {
       const name = shortName(review.key, ready.sources)
       const tone = toneOf(review)
+      const status = mergeStatusParts(review)
 
       return (
         <Box key={`row-box:${review.key}`} flexDirection="row" gap="sm" marginTop="sm">
           {bar(tone)}
           <Box flexDirection="column" flexGrow={1}>
             <Box flexDirection="row" justifyContent="space-between" gap="sm">
-              <Button key={`row:${review.key}`} plain onPress={() => void select($, review.key)}>
-                <Text mono weight="medium">
-                  {name.number}
-                </Text>{' '}
-                <Text size="caption" dimColor>
-                  {[name.repo, ...(review.labels ?? [])].join(' · ')}
-                </Text>
-              </Button>
+              <Box flexDirection="row" gap="xs" alignItems="center" flexWrap="wrap" flexShrink={1}>
+                <Button key={`row:${review.key}`} plain onPress={() => void select($, review.key)}>
+                  <Text mono weight="medium">
+                    {name.number}
+                  </Text>{' '}
+                  <Text size="caption" dimColor>
+                    {name.repo}
+                  </Text>
+                </Button>
+                {labelChips(review)}
+              </Box>
               <Text size="caption" color={tone}>
                 {/* A pull request I reviewed before comes back for another look. */}
                 {review.history && review.postedAt === undefined ? '再レビュー · ' : ''}
@@ -894,6 +911,21 @@ export const register: Register = (on, options) => {
               </Text>
             </Box>
             <Text wrap="truncate-end">{review.title}</Text>
+            {status.length > 0 && (
+              <Box key={`status:${review.key}`} flexDirection="row" gap="sm">
+                {status.map(part =>
+                  part.tone === 'dim' ? (
+                    <Text key={part.text} size="caption" dimColor>
+                      {part.text}
+                    </Text>
+                  ) : (
+                    <Text key={part.text} size="caption" color={part.tone}>
+                      {part.text}
+                    </Text>
+                  ),
+                )}
+              </Box>
+            )}
           </Box>
         </Box>
       )

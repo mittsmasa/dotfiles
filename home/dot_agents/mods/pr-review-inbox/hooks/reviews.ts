@@ -249,7 +249,7 @@ export function viewArgs(key: string): string[] | undefined {
 
   return [
     'gh', 'pr', 'view', String(parsed.number), '-R', parsed.fullName,
-    '--json', 'headRefOid,baseRefName,files,body,additions,deletions,changedFiles,author',
+    '--json', 'headRefOid,baseRefName,files,body,additions,deletions,changedFiles,author,mergeable,statusCheckRollup',
   ]
 }
 
@@ -476,7 +476,8 @@ export function toBodyMarkdown(raw: string): string {
 type CommandOutput = { exitCode: number; stdout: string }
 type Fetched = Pick<
   Review,
-  'key' | 'title' | 'url' | 'body' | 'headSha' | 'baseRefName' | 'files' | 'lines' | 'author' | 'labels'
+  | 'key' | 'title' | 'url' | 'body' | 'headSha' | 'baseRefName' | 'files' | 'lines' | 'author' | 'labels'
+  | 'isConflicting' | 'checks'
 >
 
 function parseJson(text: string): unknown {
@@ -543,6 +544,57 @@ export function labelsOf(raw: unknown): string[] {
   })
 }
 
+/** `mergeable` as gh reports it; nothing while GitHub is still working it out (`UNKNOWN`). */
+export function conflictOf(raw: unknown): boolean | undefined {
+  if (raw === 'CONFLICTING') return true
+  if (raw === 'MERGEABLE') return false
+
+  return undefined
+}
+
+const FAILED_CONCLUSIONS = new Set(['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'STALE'])
+
+/**
+ * One entry of `statusCheckRollup`: a check run or a commit status. A check
+ * that neither passed nor failed (neutral, skipped) counts as neither.
+ */
+export function checkStateOf(raw: unknown): 'passed' | 'failed' | 'pending' | undefined {
+  if (!isRecord(raw)) return undefined
+  if (raw.__typename === 'StatusContext') {
+    if (raw.state === 'SUCCESS') return 'passed'
+    if (raw.state === 'FAILURE' || raw.state === 'ERROR') return 'failed'
+    return raw.state === 'PENDING' || raw.state === 'EXPECTED' ? 'pending' : undefined
+  }
+  if (raw.status !== 'COMPLETED') return 'pending'
+  if (raw.conclusion === 'SUCCESS') return 'passed'
+
+  return typeof raw.conclusion === 'string' && FAILED_CONCLUSIONS.has(raw.conclusion) ? 'failed' : undefined
+}
+
+/** The checks counted by outcome; nothing when none counts. */
+export function checksOf(rollup: unknown): Review['checks'] {
+  if (!Array.isArray(rollup)) return undefined
+  const counts = { passed: 0, failed: 0, pending: 0 }
+  for (const one of rollup) {
+    const state = checkStateOf(one)
+    if (state) counts[state] += 1
+  }
+
+  return counts.passed + counts.failed + counts.pending > 0 ? counts : undefined
+}
+
+/** What a row says of the conflict and the checks, in that order; empty when there is nothing to say. */
+export function mergeStatusParts(review: Pick<Review, 'isConflicting' | 'checks'>): { text: string; tone: Tone | 'dim' }[] {
+  const checks = review.checks
+
+  return [
+    ...(review.isConflicting ? [{ text: 'コンフリクト', tone: 'error' as const }] : []),
+    ...(checks && checks.passed > 0 ? [{ text: `✓ ${checks.passed}`, tone: 'success' as const }] : []),
+    ...(checks && checks.failed > 0 ? [{ text: `✗ ${checks.failed}`, tone: 'error' as const }] : []),
+    ...(checks && checks.pending > 0 ? [{ text: `… ${checks.pending}`, tone: 'dim' as const }] : []),
+  ]
+}
+
 /** A pull request's size on one line, as the detail's heading carries it. */
 export function linesText(lines: Review['lines']): string | undefined {
   return lines ? `+${lines.added} −${lines.removed} · ${lines.files} ファイル` : undefined
@@ -580,6 +632,8 @@ function toFetched(
       lines: linesOf(detail),
       author: authorOf(detail),
       labels: labelsOf(row.labels),
+      isConflicting: conflictOf(detail.mergeable),
+      checks: checksOf(detail.statusCheckRollup),
     })
   }
 
@@ -611,6 +665,9 @@ export function selectQueued(
         author: one.author ?? existing.author,
         // Labels come and go without a new commit: the latest search is what they are.
         labels: one.labels,
+        // Checks finish and the base moves without a new commit too; an unknown is not kept from before.
+        isConflicting: one.isConflicting,
+        checks: one.checks,
       }
     }
 
