@@ -70,7 +70,11 @@ export type Review = {
   lines?: { added: number; removed: number; files: number }
   /** The pull request's label names, as the last search read them; absent on a review kept from before. */
   labels?: string[]
-  status: 'queued' | 'reviewing' | 'done' | 'failed'
+  /** Whether the pull request conflicts with its base, as the last fetch read it; absent while GitHub has not worked it out. */
+  isConflicting?: boolean
+  /** Its checks by outcome, as the last fetch read them; absent when it has none. */
+  checks?: { passed: number; failed: number; pending: number }
+  status:'queued' | 'reviewing' | 'done' | 'failed'
   failReason?: string
   agentId?: string
   reviewStartedAt?: string
