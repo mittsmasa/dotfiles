@@ -619,6 +619,8 @@ test('the deep-dive session request names both tools and holds nothing from the 
   const bare = deepDiveSessionRequest(url)
   const placed = deepDiveSessionRequest(url, { worktree: '/src/widgets/.claude/worktrees/review-12' })
 
+  expect(bare).toContain('ask: "acme/widgets#12 の深掘りのセッションを始めますか？"')
+  expect(bare).toContain('次のターンで私が「深掘りを始める」と答えたら')
   expect(bare).toContain('mcp__ccd_session__start_session')
   expect(bare).toContain('mcp__ccd_window__open_session_in を target: "split"')
   expect(bare).toContain('title: "深掘り: acme/widgets#12"')
