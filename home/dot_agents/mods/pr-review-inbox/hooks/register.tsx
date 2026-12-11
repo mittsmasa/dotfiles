@@ -12,6 +12,7 @@ import {
   clockText,
   countsText,
   deepDivePrompt,
+  deepDiveSessionRequest,
   historyText,
   isDue,
   isGithubUrl,
@@ -88,14 +89,24 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
 const indented = (text: string) => text.replace(/^ +/, spaces => '\u00a0'.repeat(spaces.length))
 
 /**
- * Puts the deep-dive request in the prompt box: the pull request, and where
- * the pre-read left its checkout and its result, for the session it asks for.
- * A surface that draws its own composer (the desktop app) refuses the fill, so
- * the request goes to the clipboard instead, and failing that it is shown to
- * be copied by hand.
+ * Starts the deep dive of a pull request: the pull request, and where the
+ * pre-read left its checkout and its result.
+ * On the desktop app it sends this session a request to start the deep-dive
+ * session and seat it in a split to the right. Elsewhere, or where the request
+ * is dropped, it puts the ask in the prompt box; a surface that draws its own
+ * composer refuses the fill, so the ask goes to the clipboard, and failing
+ * that it is shown to be copied by hand.
  */
 async function deepDive($: EngineInterface, config: Config, review: Review, surface: RenderSurface) {
-  const text = deepDivePrompt(review.url, await deepDiveContext($, config, review.key))
+  const context = await deepDiveContext($, config, review.key)
+  if (surface === 'desktop') {
+    const sent = await $.prompt.submit({ text: deepDiveSessionRequest(review.url, context) })
+    if (sent.drop === undefined) {
+      $.ui.toast('深掘りのセッションを右に開くよう Claude に頼みました', { timeoutMs: 5_000 })
+      return
+    }
+  }
+  const text = deepDivePrompt(review.url, context)
   if ((await $.prompt.fill({ text, mode: 'replace' })).isFilled) return
   const copied = await $.ui.copy({ text, surface })
   $.ui.toast(
