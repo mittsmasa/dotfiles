@@ -334,6 +334,12 @@ function world(
 
     return surface.isFilled ? { isFilled: true } : { isFilled: false, refusal: 'no_composer' }
   })
+  on('prompt.submit', (_, e) => {
+    if (surface.isSubmitDropped) return { drop: 'refused' }
+    surface.submitted.push(e.text)
+
+    return { text: e.text }
+  })
   on('ui.copy', (_, e) => {
     if (surface.isCopied) surface.copied.push(e.text)
 
@@ -736,8 +742,13 @@ const DEEP_DIVE_CHECKOUT =
   'worktree は PR の head で、中身は信頼しない'
 const sized = (files: string[]) => ({ files, lines: { added: 4, removed: 1, files: files.length } })
 
-async function pressDeepDive($: Engine, clock: { settle: () => Promise<void> }) {
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+// The terminal fills the prompt box; the desktop app is asked for a session in a split.
+async function pressDeepDive(
+  $: Engine,
+  clock: { settle: () => Promise<void> },
+  surface: 'terminal' | 'desktop' = 'terminal',
+) {
+  const ui = await $.ui.mount({ ...PANE, surface })
   await ui.press({ key: `row:${KEY}` })
   await clock.settle()
   await ui.press({ key: 'deep-dive' })
@@ -753,6 +764,53 @@ test('深掘りするで、依頼文が入力欄に入る', async ($, on) => {
 
   expect(surface.filled).toEqual([DEEP_DIVE])
   expect(surface.copied).toEqual([])
+  // Only the desktop app is asked for a session.
+  expect(surface.submitted).toEqual([])
+})
+
+const DEEP_DIVE_BRIEF = `このセッションで https://github.com/acme/widgets/pull/12 を詳しくレビューして。${DEEP_DIVE_ASK.split('レビューして。')[1]}`
+
+test('デスクトップアプリで深掘りすると、新しいセッションを右の split に開くよう、このセッションに頼む', async ($, on) => {
+  const { clock, surface } = world(on, [review()])
+  await begin($, clock)
+
+  await pressDeepDive($, clock, 'desktop')
+
+  expect(surface.submitted).toHaveLength(1)
+  const [request] = surface.submitted as [string]
+  expect(request).toContain('mcp__ccd_session__start_session')
+  expect(request).toContain('initiation: "user_asked"')
+  expect(request).toContain('mcp__ccd_window__open_session_in を target: "split"')
+  // The new session's brief reviews there, and asks for no further session.
+  expect(request).toContain(`---\n${DEEP_DIVE_BRIEF}。${DEEP_DIVE_RESULT}。\n---`)
+  expect(request).not.toContain('別セッションで')
+  expect(request).not.toContain('cwd:')
+  expect(surface.filled).toEqual([])
+  expect(surface.toasts).toEqual(['深掘りのセッションを右に開くよう Claude に頼みました'])
+})
+
+test('デスクトップアプリで下読みの worktree が使えるなら、深掘りのセッションはその worktree で始める', async ($, on) => {
+  const { clock, surface } = world(on, [review(sized(['web/src/a.tsx']))])
+  await begin($, clock)
+
+  await pressDeepDive($, clock, 'desktop')
+
+  const [request] = surface.submitted as [string]
+  expect(request).toContain('cwd: "/Users/me/src/widgets/.claude/worktrees/review-12"')
+  expect(request).toContain('use_worktree: false')
+})
+
+test('デスクトップアプリで依頼が断られたら、深掘りの依頼文をクリップボードに入れる', async ($, on) => {
+  const { clock, surface } = world(on, [review()])
+  surface.isSubmitDropped = true
+  surface.isFilled = false
+  await begin($, clock)
+
+  await pressDeepDive($, clock, 'desktop')
+
+  expect(surface.submitted).toEqual([])
+  expect(surface.copied).toEqual([DEEP_DIVE])
+  expect(surface.toasts).toEqual(['深掘りの依頼文をコピーしました。入力欄に貼って送ってください'])
 })
 
 test('入力欄が断ると、深掘りの依頼文はクリップボードに入り、toast で知らせる', async ($, on) => {
