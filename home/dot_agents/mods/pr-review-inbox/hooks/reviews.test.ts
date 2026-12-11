@@ -16,6 +16,7 @@ import {
   criteriaFor,
   criteriaRoot,
   deepDivePrompt,
+  deepDiveSessionRequest,
   isCheckoutSafe,
   touchesAgentConfig,
   guardOf,
