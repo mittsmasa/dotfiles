@@ -790,7 +790,7 @@ test('デスクトップアプリで深掘りすると、始めるボタンを�
   expect(request).not.toContain('別セッションで')
   expect(request).not.toContain('cwd:')
   expect(surface.filled).toEqual([])
-  expect(surface.toasts).toEqual(['深掘りのセッションを右に開くよう Claude に頼みました'])
+  expect(surface.toasts).toEqual(['Claude に深掘りの準備を頼みました。「深掘りを始める」を押すと右に開きます'])
 })
 
 test('デスクトップアプリで下読みの worktree が使えるなら、深掘りのセッションはその worktree で始める', async ($, on) => {
