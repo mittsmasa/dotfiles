@@ -6,6 +6,7 @@ import { DIFF_PAGE_ROWS, pageCountOf, rowsOf, safeText, shownRows } from './diff
 import type { DiffRow } from './diff'
 import { DEFAULT_APPROVE_COMMENT, actionsOf } from './posting'
 import {
+  DEEP_DIVE_START_LABEL,
   SEVERITY_TONE,
   bandText,
   bandTone,
@@ -102,7 +103,9 @@ async function deepDive($: EngineInterface, config: Config, review: Review, surf
   if (surface === 'desktop') {
     const sent = await $.prompt.submit({ text: deepDiveSessionRequest(review.url, context) })
     if (sent.drop === undefined) {
-      $.ui.toast('深掘りのセッションを右に開くよう Claude に頼みました', { timeoutMs: 5_000 })
+      $.ui.toast(`Claude に深掘りの準備を頼みました。「${DEEP_DIVE_START_LABEL}」を押すと右に開きます`, {
+        timeoutMs: 8_000,
+      })
       return
     }
   }
