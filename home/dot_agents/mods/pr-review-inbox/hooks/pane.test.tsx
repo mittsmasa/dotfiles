@@ -770,7 +770,7 @@ test('深掘りするで、依頼文が入力欄に入る', async ($, on) => {
 
 const DEEP_DIVE_BRIEF = `このセッションで https://github.com/acme/widgets/pull/12 を詳しくレビューして。${DEEP_DIVE_ASK.split('レビューして。')[1]}`
 
-test('デスクトップアプリで深掘りすると、新しいセッションを右の split に開くよう、このセッションに頼む', async ($, on) => {
+test('デスクトップアプリで深掘りすると、始めるボタンを出してから右の split に開くよう、このセッションに頼む', async ($, on) => {
   const { clock, surface } = world(on, [review()])
   await begin($, clock)
 
@@ -778,6 +778,10 @@ test('デスクトップアプリで深掘りすると、新しいセッショ�
 
   expect(surface.submitted).toHaveLength(1)
   const [request] = surface.submitted as [string]
+  // The app refuses a start in a turn a mod began: the session asks with a button first.
+  expect(request).toContain('このターンでは start_session を呼ばず')
+  expect(request).toContain('mcp__ccd_turn__wrap_up')
+  expect(request).toContain('actions: [{ label: "深掘りを始める" }]')
   expect(request).toContain('mcp__ccd_session__start_session')
   expect(request).toContain('initiation: "user_asked"')
   expect(request).toContain('mcp__ccd_window__open_session_in を target: "split"')
