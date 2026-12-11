@@ -16,35 +16,9 @@
 
 **GitHub リポジトリから skill を導入するときは `gh skill install <owner>/<repo> --agent claude-code --scope user` を使う。** npm の `skills` パッケージは使わない。
 
-## Worktree 運用ルール
+## Worktree 運用
 
-### 基本フロー
-
-別ブランチで独立した作業をしたいときは、リポジトリで以下を実行する。
-
-```sh
-git worktree add <repo>/.claude/worktrees/<name> -b worktree-<name>
-```
-
-その後、tmux なら別ペインで対話エージェントを起動して並走させる。bare 環境ならターミナルを別途立ち上げる。
-
-新しい worktree には `.serena/` と `.env.local` 系が入らないため、必要ならメインリポジトリから手動でコピーする。
-
-### 使いどころ
-
-- 独立した複数タスクを並走させたいとき
-- 本流ブランチに触れず試したい変更があるとき
-
-### 終了と cleanup
-
-作業終了後は以下のいずれかで処理する。
-
-- PR 化してマージ後に `git worktree remove <path>` / `git branch -d worktree-<name>`
-- 破棄するなら `git worktree remove <path>` / `git branch -D worktree-<name>`
-
-### 注意
-
-`.env.local` 系には秘密情報が含まれる可能性がある。worktree 配下の設定ファイルコピー先は gitignore 済みであるべき。
+別ブランチで並走する worktree を作る・片付けるときは `worktree-ops` skill を読む。
 
 ## ペイン・ツール使い分け
 
@@ -149,26 +123,9 @@ gh 固有（単独で呼べば 1 回で通る書き方）:
 - 別リポジトリは `cd && gh` ではなく `gh -R owner/repo`
 - body はファイル渡し（`--body-file`）。`$(cat ...)` や heredoc を使わない
 
-## PR / Issue にメディアを貼る（`gh --attach`）
+## PR / Issue にメディアを貼る
 
-gh 2.99 以降、`gh pr create` / `gh pr edit` / `gh pr comment` / `gh issue create` / `gh issue edit` / `gh issue comment` に `--attach <file>[#alt text]` がある。画像・動画をアップロードして body に埋め込める（1 コマンド最大 50 ファイル）。`gh <cmd> --help` の説明が一次情報。
-
-### PR 作成時のデフォルト動作
-
-- **UI / フロントエンドの変更を含む PR では、`ui-verify` で撮ったスクリーンショット（`.workflow/ui-*.png` 等）を聞かれなくても `--attach` で貼る。** before / after があれば両方
-- body の中で `![alt](./path.png)` と参照しておくと、その参照がアップロード先 URL に書き換わる。「変更前 / 変更後」を並べて見せたいときはこちら。body で参照していない添付は末尾に追記される
-- alt text は `--attach './after.png#変更後のログイン画面'` の形でファイルパスの後ろに `#` で付ける。動画はプレイヤー表示になり alt text は付けられない
-- 貼る素材が無いなら無理に撮らない。API / CLI / リファクタなど見た目の変わらない変更は対象外
-- 一部の添付だけ失敗しても PR / Issue 自体は作られ、URL は stdout に出る。ただし exit code は非 0。これを「PR 作成失敗」と誤読して二重に作らない
-- PR 作成は外部影響のある操作なので承認を取る（Autonomy Rules 参照）。その承認要請の中に **添付予定ファイルの一覧** も含め、スクリーンショットに秘密情報（トークン、個人情報、社内 URL 等）が映っていないかをその時点で確かめる
-
-```sh
-gh pr create --title "..." --body-file pr-body.md \
-  --attach '.workflow/ui-before.png#変更前' \
-  --attach '.workflow/ui-after.png#変更後'
-```
-
-作成後に素材が増えたら `gh pr edit <num> --attach ...`、レビュー返信に画像が要るなら `gh pr comment <num> --attach ...` を使う。
+PR / Issue を作る前に `pr-media-attach` skill を読む。UI 変更を含む PR では、聞かれなくても `ui-verify` のスクリーンショットを `gh --attach` で貼る。
 
 ## Autonomy Rules
 
@@ -239,25 +196,10 @@ source ~/.zshrc && git commit -m "..."
 
 これで解決しない場合のみユーザーに報告する。
 
-## pnpm install が 401 で落ちる場合（fnox の secrets）
+## pnpm install が 401 で落ちる場合
 
-`pnpm install` が private registry で `ERR_PNPM_FETCH_401` になる、または
-`WARN Issue while reading "~/.npmrc". Failed to replace env in config: ${NODE_AUTH_TOKEN}` が出るときは、
-**fnox の global に `NODE_AUTH_TOKEN` がある**（keychain 保存の GitHub Packages read-only PAT）。
-`~/.npmrc` の `${NODE_AUTH_TOKEN}` がこれを参照している。
+`fnox exec -- pnpm install` を使う。背景は `pnpm-fnox-auth` skill を読む。
 
-`fnox exec --` を前置すれば通る。
+## サブエージェントのモデル
 
-```sh
-fnox exec -- pnpm install
-```
-
-登録済みの secrets は `fnox list` で確認できる。`pnpm lint` / `pnpm test` など取得を伴わないコマンドは前置不要。
-
-### なぜ届かないのか
-
-agent の実行するシェルは対話シェルではないため、`fnox activate` が登録する `_fnox_hook`（precmd / chpwd フック経由）が
-発火せず、secrets がロードされない。Claude Code の場合はさらに、Bash ツールが `~/.claude/shell-snapshots/` の
-snapshot から初期化される。**snapshot に入るのは関数定義と PATH だけ**で、`.zshrc` で export した環境変数は
-一切引き継がれない（`GITHUB_TOKEN` / `FNOX_SHELL` も同様に届かない）。
-つまり `.zshrc` をどう書き換えても解決しないので、コマンド側で `fnox exec --` を前置する。
+調査・検索・ページ取得だけのサブエージェントは、Agent ツールの `model` に `sonnet` を指定して起動する。設計判断やレビューを任せるときは指定しない。

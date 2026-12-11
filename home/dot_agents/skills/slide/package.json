@@ -1,9 +1,0 @@
-{
-  "name": "slide-tools",
-  "private": true,
-  "type": "module",
-  "devDependencies": {
-    "@slidev/cli": "53.2.1",
-    "playwright-chromium": "1.65.2"
-  }
-}
