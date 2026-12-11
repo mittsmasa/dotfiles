@@ -321,6 +321,9 @@ function world(
     isCopied: true,
     filled: [] as string[],
     copied: [] as string[],
+    // Prompts the mod submitted to its own session; dropped, none enters.
+    submitted: [] as string[],
+    isSubmitDropped: false,
     toasts: [] as string[],
     // Native notifications as the mod raised them; refused, the raise rejects.
     notices: [] as { text: string; title?: string; key?: string }[],
