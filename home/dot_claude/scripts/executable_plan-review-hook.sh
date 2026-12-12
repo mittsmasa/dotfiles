@@ -221,7 +221,7 @@ NEXT_ROUND=$((CURRENT_ROUND + 1))
 
 if [[ "$NEXT_ROUND" -gt "$MAX_ROUNDS" ]]; then
   echo "[plan-review] Max rounds ($MAX_ROUNDS) reached. Manual review required." >&2
-  emit_context "[plan-review] 自動レビューは round 上限（$MAX_ROUNDS）に達しているため、今回の変更（max_rounds）はレビューしていません。必要ならユーザーに確認のうえ、${RESUME_HINT}。"
+  emit_context "[plan-review] 自動レビューは round 上限（${MAX_ROUNDS}）に達しているため、今回の変更（max_rounds）はレビューしていません。必要ならユーザーに確認のうえ、${RESUME_HINT}。"
   exit 0
 fi
 
@@ -261,7 +261,10 @@ run_with_timeout() {
   shift
   "$@" &
   local cmd_pid=$!
-  ( sleep "$secs"; kill -TERM "$cmd_pid" 2>/dev/null ) &
+  # 出力は必ず切り離す。下の kill はサブシェルだけを落とし、子の sleep は secs 秒残る。
+  # sleep が hook の stderr を握っていると、hook が終わっても出力が閉じず、
+  # Claude Code が additionalContext を捨てる（applier は stderr に出力するため該当する）。
+  ( sleep "$secs"; kill -TERM "$cmd_pid" ) >/dev/null 2>&1 &
   local watchdog_pid=$!
   local rc=0
   wait "$cmd_pid" || rc=$?
@@ -616,7 +619,7 @@ case "$LOOP_BREAK_REASON" in
   escalate)
     NEXT_ACTION="applier が Approval Status を needs_human_review に変えました。レポートの指摘をユーザーに示して判断を仰いでください。" ;;
   max_rounds)
-    NEXT_ACTION="round 上限（$MAX_ROUNDS）で needs_revision のまま止まりました。最終ラウンドの指摘は plan に反映されていません。残りの指摘をユーザーに示し、手で直すか今のまま承認するかを判断してもらってください。${RESUME_HINT}。" ;;
+    NEXT_ACTION="round 上限（${MAX_ROUNDS}）で needs_revision のまま止まりました。最終ラウンドの指摘は plan に反映されていません。残りの指摘をユーザーに示し、手で直すか今のまま承認するかを判断してもらってください。${RESUME_HINT}。" ;;
   applier_failed)
     NEXT_ACTION="applier が失敗したため、plan.md は applier 実行前の内容に戻しました。指摘をユーザーに示してください。" ;;
   *)
@@ -626,4 +629,4 @@ if [[ "$APPLIER_RAN" -eq 1 ]]; then
   NEXT_ACTION="$NEXT_ACTION applier が plan.md を編集しています。各 review-round-N.md 末尾の「## Applier diff」を見て、ユーザーの決定が削られていないか確かめてください。"
 fi
 
-emit_context "[plan-review] verdict=$FINAL_VERDICT（reason=${LOOP_BREAK_REASON:-unknown}, round=$LAST_ROUND, skipped=[$SKIPPED_STR], failed=[$FAILED_STR]）。レポート: $WORKFLOW_DIR/review-round-${LAST_ROUND}.md。$NEXT_ACTION"
+emit_context "[plan-review] verdict=${FINAL_VERDICT}（reason=${LOOP_BREAK_REASON:-unknown}, round=$LAST_ROUND, skipped=[$SKIPPED_STR], failed=[$FAILED_STR]）。レポート: $WORKFLOW_DIR/review-round-${LAST_ROUND}.md。$NEXT_ACTION"

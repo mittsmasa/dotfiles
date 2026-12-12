@@ -548,6 +548,30 @@ assert_no_match  "$MOCK_DIR/correctness-1.args" "^$WS_REAL\$"               "che
 rm -rf "$WS" "$MOCK_DIR"
 
 # ---------------------------------------------------------------------------
+# Case 13: applier が走っても、hook の終了と同時に stderr が閉じる
+# ---------------------------------------------------------------------------
+echo "Case 13: stderr closes when the hook exits"
+clear_env
+WS=$(mk_workspace)
+MOCK_DIR=$(mktemp -d)
+echo '{"verdict":"needs_revision","summary":"x"}' > "$MOCK_DIR/design-1.json"
+export PLAN_REVIEW_REVIEWER_CMD="$MOCKS_DIR/mock-reviewer.sh"
+export PLAN_REVIEW_APPLIER_CMD="$MOCKS_DIR/mock-applier.sh"
+export MOCK_REVIEWER_DIR="$MOCK_DIR"
+export MOCK_APPLIER_ACTION="edit"
+export MOCK_PLAN_FILE="$WS/.workflow/plan.md"
+export PLAN_REVIEW_APPLIER_TIMEOUT=20
+START=$SECONDS
+# $(...) は stderr のパイプが閉じるまで戻らない。locale は UTF-8 にして、全角文字の直前の変数展開も確かめる
+HOOK_STDERR=$( cd "$WS" && printf '{"tool_input":{"file_path":"%s"}}' "$WS/.workflow/plan.md" |
+  LC_ALL=en_US.UTF-8 bash "$HOOK" 2>&1 >"$WS/.hook-stdout" )
+echo "$((SECONDS - START < 10))" > "$WS/.closed-early"
+assert_match   "$WS/.closed-early" '^1$' "stderr closed without waiting for the watchdog"
+assert_context "$WS" 'verdict=pass.*Applier diff' "context returned after applier ran"
+unset PLAN_REVIEW_APPLIER_TIMEOUT
+rm -rf "$WS" "$MOCK_DIR"
+
+# ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------
 echo ""
