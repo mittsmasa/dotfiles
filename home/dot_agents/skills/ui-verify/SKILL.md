@@ -16,7 +16,7 @@ Settle what can be judged from pixels alone before spending the user's attention
    ```bash
    lsof -i -P | grep LISTEN          # または Vite / Next の起動ログを読む
    ```
-   Start one if needed — see `~/.agents/AGENTS.md`「ペイン・ツール使い分け」for pane placement. Kill only a PID you started yourself.
+   Start one if needed. Kill only a PID you started yourself.
 2. Open the page and capture screenshots scoped to the change:
    ```bash
    playwright-cli open http://localhost:<確認したポート>/<path>

@@ -1,8 +1,6 @@
-# 共有ルール（Claude Code / Copilot CLI / Codex CLI 共通）
+# 共有ルール
 
-このファイルは複数のコーディングエージェントで共有する。エージェント固有の実行機構（hook、スラッシュコマンド等）への言及がある箇所は、そのエージェント上でのみ有効。他のエージェントは該当箇所を読み飛ばして構わない。
-
-正本はこのファイル（`~/.agents/AGENTS.md`）。ホーム直下の `~/AGENTS.md` が symlink として張ってあり、cwd から上に辿って `AGENTS.md` を探すタイプのエージェント（Codex CLI 等）はここで拾う。Claude Code は `~/.claude/CLAUDE.md` の `@~/AGENTS.md` 経由で読む。`~/.codex/` `~/.copilot/` は現在未作成 — それらを導入したら同じ実体への symlink を張る。**編集は必ずこの実体ファイルに対して行う。**
+正本はこのファイル（`~/.agents/AGENTS.md`）。ホーム直下の `~/AGENTS.md` はここへの symlink で、Claude Code は `~/.claude/CLAUDE.md` の `@~/AGENTS.md` 経由で読む。**編集は必ずこの実体ファイルに対して行う。**
 
 ## ワークフロー必須（Claude Code）
 
@@ -10,43 +8,17 @@
 
 ## skills の編集について
 
-このファイル配下と `skills/` の実体はすべて `~/.agents/` 以下にある。各エージェントの `skills/` ディレクトリ（`~/.claude/skills/`, `~/.codex/skills/` 等）はそこへのシンボリックリンク。
+このファイル配下と `skills/` の実体はすべて `~/.agents/` 以下にある。`~/.claude/skills/` はそこへのシンボリックリンク。
 
 **skill を編集するときは、必ず実体パス（`~/.agents/skills/<name>/...`）を直接開いて編集する。** シンボリックリンク経由のパス（例: `~/.claude/skills/<name>/...`）で編集すると、dotfiles 管理ツール（chezmoi）が変更を検知できず、同期が静かに漏れることがある。
 
 **GitHub リポジトリから skill を導入するときは `gh skill install <owner>/<repo> --agent claude-code --scope user` を使う。** npm の `skills` パッケージは使わない。
 
-## Worktree 運用
-
-別ブランチで並走する worktree を作る・片付けるときは `worktree-ops` skill を読む。
-
-## ペイン・ツール使い分け
-
-### 判断軸
-
-**エージェント消費・バックグラウンドで動かす処理は tmux ペインに逃がす。**
-
-### 使い分け表
-
-| 場面 | ツール |
-|---|---|
-| 自動レビュー・サブエージェント | tmux ペイン |
-| dev server / watch 常駐 | tmux ペイン |
-| テスト・ビルド + 結果回収 | tmux ペイン |
-
-### 別ペイン操作の原則
-
-- `send` には必ず Enter/`\n` を含める(送るだけでは実行されない)
-- 起動が重いプロセス(claude/codex/node/docker)は `capture-pane` でプロンプト確認後に次を送る
-- 対話的 CLI/TUI は別ペインで起動して `send` で操作
-
-具体コマンドは `tmux` のマニュアルを参照。
-
 ## chezmoi ルール
 
 ### 前提
 
-`~/.claude/` 配下など chezmoi 管理下のファイルを編集すると、Claude Code では PostToolUse hook が自動で `chezmoi re-add` → commit → pull --rebase → push する。**Claude Code ではこの自動同期を手動で叩く必要はない**（エラー時除く）。他エージェントにはこの自動化はないため、編集後は手動で `chezmoi re-add` / `chezmoi apply` を実行する。
+`~/.claude/` 配下など chezmoi 管理下のファイルを編集すると、PostToolUse hook が自動で `chezmoi re-add` → commit → pull --rebase → push する。**この自動同期を手動で叩く必要はない**（エラー時除く）。
 
 ### 守ること
 
@@ -123,10 +95,6 @@ gh 固有（単独で呼べば 1 回で通る書き方）:
 - 別リポジトリは `cd && gh` ではなく `gh -R owner/repo`
 - body はファイル渡し（`--body-file`）。`$(cat ...)` や heredoc を使わない
 
-## PR / Issue にメディアを貼る
-
-PR / Issue を作る前に `pr-media-attach` skill を読む。UI 変更を含む PR では、聞かれなくても `ui-verify` のスクリーンショットを `gh --attach` で貼る。
-
 ## Autonomy Rules
 
 ### 基本方針
@@ -198,7 +166,7 @@ source ~/.zshrc && git commit -m "..."
 
 ## pnpm install が 401 で落ちる場合
 
-`fnox exec -- pnpm install` を使う。背景は `pnpm-fnox-auth` skill を読む。
+`fnox exec -- pnpm install` を使う。
 
 ## サブエージェントのモデル
 

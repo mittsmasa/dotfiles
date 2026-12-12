@@ -12,61 +12,33 @@
       "Bash(pnpm:*)",
       "Bash(yarn:*)",
       "Bash(bun:*)",
-      "Bash(envchain npm pnpm:*)",
-      "Bash(deno:*)",
-      "Bash(deno task:*)",
-      "Bash(deno test:*)",
-      "Bash(deno fmt:*)",
-      "Bash(deno lint:*)",
-      "Bash(deno compile:*)",
       "Bash(eslint:*)",
       "Bash(prettier:*)",
       "Bash(biome:*)",
-      "Bash(pnpm biome:*)",
       "Bash(oxlint:*)",
       "Bash(vitest:*)",
       "Bash(pnpm vitest:*)",
       "Bash(jest:*)",
-      "Bash(ava:*)",
-      "Bash(mocha:*)",
-      "Bash(tap:*)",
       "Bash(coverage:*)",
       "Bash(webpack:*)",
       "Bash(vite:*)",
-      "Bash(rollup:*)",
       "Bash(parcel:*)",
       "Bash(swc:*)",
       "Bash(esbuild:*)",
       "Bash(next:*)",
-      "Bash(nuxt:*)",
       "Bash(astro:*)",
-      "Bash(svelte:*)",
-      "Bash(sveltekit:*)",
-      "Bash(remix:*)",
       "Bash(turbo:*)",
-      "Bash(turborepo:*)",
-      "Bash(nx:*)",
-      "Bash(lerna:*)",
       "Bash(mise:*)",
       "Bash(fnox exec -- pnpm install:*)",
-      "Bash(direnv:*)",
-      "Bash(asdf:*)",
-      "Bash(rtx:*)",
-      "Bash(uv:*)",
-      "Bash(uvx:*)",
       "Bash(git:*)",
       "Bash(gh:*)",
-      "Bash(tig:*)",
       "Bash(ls:*)",
-      "Bash(exa:*)",
       "Bash(cat:*)",
-      "Bash(bat:*)",
       "Bash(head:*)",
       "Bash(tail:*)",
       "Bash(grep:*)",
       "Bash(rg:*)",
       "Bash(fd:*)",
-      "Bash(fzf:*)",
       "Bash(find:*)",
       "Bash(tree:*)",
       "Bash(wc:*)",
@@ -80,7 +52,6 @@
       "Bash(rm:*)",
       "Bash(ln:*)",
       "Bash(chmod:*)",
-      "Bash(chown:*)",
       "Bash(echo:*)",
       "Bash(which:*)",
       "Bash(pwd)",
@@ -104,62 +75,23 @@
       "Bash(curl:*)",
       "Bash(playwright-cli:*)",
       "Bash(playwright:*)",
-      "Bash(wget:*)",
       "Bash(ssh:*)",
-      "Bash(scp:*)",
       "Bash(rsync:*)",
-      "Bash(ping:*)",
-      "Bash(nslookup:*)",
-      "Bash(dig:*)",
       "Bash(ps:*)",
       "Bash(kill:*)",
       "Bash(lsof:*)",
-      "Bash(netstat:*)",
       "Bash(perf:*)",
       "Bash(unzip:*)",
       "Bash(tar:*)",
       "Bash(gzip:*)",
-      "Bash(gunzip:*)",
-      "Bash(7z:*)",
       "Bash(chezmoi:*)",
-      "Bash(tmux:*)",
-      "Bash(cmux:*)",
-      "Bash(agent-browser:*)",
-      "Bash(claude mcp add:*)",
-      "Bash(claude mcp list:*)",
-      "Bash(claude mcp get:*)",
-      "Bash(similarity-ts:*)",
       "Bash(zizmor:*)",
-      "Bash(tsg:*)",
       "WebSearch",
       "WebFetch(domain:github.com)",
       "WebFetch(domain:vitest.dev)",
       "WebFetch(domain:pnpm.io)",
       "WebFetch(domain:www.cve.org)",
       "WebFetch(domain:docs.astral.sh)",
-      "mcp__context7__resolve-library-id",
-      "mcp__context7__get-library-docs",
-      "mcp__chrome__list_pages",
-      "mcp__chrome__navigate_page",
-      "mcp__chrome__wait_for",
-      "mcp__chrome__take_screenshot",
-      "mcp__chrome__new_page",
-      "mcp__chrome__take_snapshot",
-      "mcp__chrome-devtools__list_pages",
-      "mcp__chrome-devtools__navigate_page",
-      "mcp__chrome-devtools__take_snapshot",
-      "mcp__chrome-devtools__take_screenshot",
-      "mcp__chrome-devtools__evaluate_script",
-      "mcp__playwright__browser_navigate",
-      "mcp__playwright__browser_take_screenshot",
-      "mcp__Figma_Dev_Mode_MCP__get_design_context",
-      "mcp__Figma_Dev_Mode_MCP__get_screenshot",
-      "mcp__Figma_Dev_Mode_MCP__get_variable_defs",
-      "mcp__Figma_Dev_Mode_MCP__get_metadata",
-      "mcp__Figma_Dev_Mode_MCP__get_code_connect_map",
-      "mcp__figma-dev-mode-mcp-server__get_design_context",
-      "mcp__figma-dev-mode-mcp-server__get_screenshot",
-      "mcp__next-devtools__upgrade_nextjs_16",
       "SlashCommand(/create-component:*)",
       "SlashCommand(/generate-stories:*)"
     ],
@@ -185,26 +117,6 @@
     "defaultMode": "auto"
   },
   "hooks": {
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash ~/.claude/scripts/concise-response-reminder.sh"
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash ~/.claude/scripts/response-length-logger.sh"
-          }
-        ]
-      }
-    ],
     "PreToolUse": [
       {
         "matcher": "Write|Edit|NotebookEdit",
@@ -274,11 +186,18 @@
           }
         ]
       }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ~/.claude/scripts/fnox-auth-hint.sh"
+          }
+        ]
+      }
     ]
-  },
-  "statusLine": {
-    "type": "command",
-    "command": "bash ~/.claude/statusline.sh"
   },
   "enabledPlugins": {
     "document-skills@anthropic-agent-skills": false,
@@ -288,12 +207,6 @@
     "pr-review-inbox@my-mods": true
   },
   "extraKnownMarketplaces": {
-    "cursor-plugins": {
-      "source": {
-        "source": "github",
-        "repo": "cursor/plugins"
-      }
-    },
     "my-mods": {
       "source": {
         "source": "directory",

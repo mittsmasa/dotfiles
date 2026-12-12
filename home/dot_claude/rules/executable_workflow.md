@@ -6,10 +6,6 @@
 
 1 セッション 1 ゴール（調査/実装を混ぜない）。多フェーズはタスクリスト / サブエージェントで分離し、セッションまたぎはタスクリストで追跡する。タスクリストは、デスクトップアプリでは update_plan、CLI では TaskCreate を使う。
 
-## ペイン戦略
-
-tmux があれば main.0=Claude / main.1=dev server / main.2=動作確認。詳細は `~/.agents/AGENTS.md` の「ペイン・ツール使い分け」節。
-
 ## CRITICAL: Phase 0 — Consult
 
 **タスク受領時、ツール呼び出し・調査・エージェント起動より前にモードを 1 行で宣言する。自明でも省略禁止。**
@@ -130,7 +126,7 @@ main session の介入は上の表のとおり。詳細は hook スクリプト�
 `Status: done` の前に満たす前提と仕上げ:
 
 - 作業ディレクトリに未コミット差分ゼロ（`git status --porcelain` が空）。PR が必要なタスクなら PR 作成 + URL 確認済み
-- PR に UI 変更が含まれるなら、`ui-verify` のスクリーンショットを `gh pr create --attach` で貼る（`pr-media-attach` skill 参照）
+- PR に UI 変更が含まれるなら、`ui-verify` のスクリーンショットを `gh pr create --attach` で貼る
 - `verify-results.md` 末尾に `- Status: done`（全モード必須）。plan.md がある場合は `- Plan Status: done` に更新
 - サマリー報告（変更概要 / 確認結果 / SKIP 手動依頼 / フォローアップ）
 
