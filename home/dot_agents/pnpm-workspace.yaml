@@ -7,7 +7,3 @@ packages:
 
 # 公開から 7 日（10080 分）は新しいパッケージをインストール対象にしない（サプライチェーン対策）
 minimumReleaseAge: 10080
-
-allowBuilds:
-  # slide skill の export に使う Chromium を postinstall で取得する
-  playwright-chromium: true

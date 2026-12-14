@@ -6,14 +6,6 @@
   "mise": {
     "managerFilePatterns": ["/^home/dot_config/mise/config\\.toml$/"]
   },
-  "packageRules": [
-    {
-      "description": "slide skill の slidev と playwright-chromium は組で動くので、まとめて 1 PR で上げる",
-      "matchManagers": ["npm"],
-      "matchFileNames": ["home/dot_agents/skills/slide/package.json"],
-      "groupName": "slide"
-    }
-  ],
   "minimumReleaseAge": "7 days",
   "automerge": true,
   "automergeType": "pr",
