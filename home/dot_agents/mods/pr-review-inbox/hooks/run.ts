@@ -709,14 +709,20 @@ export async function fetchNow($: EngineInterface, config: Config) {
       const asked = argv ? await run($, argv, config).catch(() => undefined) : undefined
       histories.set(review.key, asked?.exitCode === 0 ? historyOf(asked.stdout) : undefined)
     }
-    const next = withHistories(fetched, histories, stored)
     // Only once the fetch is good: a failed one leaves the saved results too.
     for (const [key, headSha] of reRequested) {
       await dropSaved($, config, { key, headSha })
       fullOnly.add(key)
     }
     const fetchedAt = (await now($)).toISOString()
-    await mutate($, state => ({ ...state, reviews: [...next], lastFetchedAt: fetchedAt }))
+    // Merged into the list as it is now, not as it was read above: a review sent or
+    // started while gh was answering keeps what that did.
+    const askedAgain = new Set(reRequested.keys())
+    await mutate($, state => ({
+      ...state,
+      reviews: withHistories(applyFetchResult({ search, views }, state.reviews, askedAgain), histories, state.reviews),
+      lastFetchedAt: fetchedAt,
+    }))
   } catch (error) {
     fetchError = firstLine(String(error instanceof Error ? error.message : error))
   }

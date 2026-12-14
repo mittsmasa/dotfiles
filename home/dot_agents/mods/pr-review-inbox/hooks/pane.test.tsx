@@ -131,6 +131,8 @@ function world(
     // The labels `gh pr view` reports; left out, each pull request's stored ones.
     labels: undefined as string[] | undefined,
     isRefusingMerge: false,
+    // Set, every read of my earlier reviews waits for it, so a fetch stays at work while something else runs.
+    historyHold: undefined as Promise<void> | undefined,
   }
   // Set, the next read of the saved diff waits for it, so a later read can come back first.
   // `gone` names paths that are not on disk, whatever else is.
@@ -303,6 +305,7 @@ function world(
         isStderrTruncated: false,
       },
     }
+    if (isHistory && github.historyHold) return github.historyHold.then(() => answer)
     if (!(argv[0] === 'git' && argv.includes('fetch') && fetches.hold)) return answer
     fetches.inFlight += 1
     fetches.most = Math.max(fetches.most, fetches.inFlight)
@@ -1352,6 +1355,29 @@ test('APPROVE 送信後、その PR が一覧に出ない', async ($, on) => {
   // The selection went with it: no detail is drawn.
   expect(await ui.find({ key: 'body' })).toBe(undefined)
   expect(await ui.find({ type: 'Text', text: /^概要$/ })).toBe(undefined)
+  expect(await ui.find({ type: 'Text', text: /レビュー待ちはありません/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('取得の途中で送っても、取得の終わりに送った PR が一覧に戻らない', async ($, on) => {
+  const { clock, github } = world(on, [review({ findings: [finding({ severity: 'recommended' })] })])
+  await begin($, clock)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  let release = () => {}
+  github.historyHold = new Promise<void>(resolve => {
+    release = resolve
+  })
+  await ui.press({ key: 'fetch' })
+  await clock.settle()
+  await sendFrom(ui, clock, 'approve')
+  expect(await ui.find({ type: 'Text', text: /#12/ })).toBe(undefined)
+
+  github.historyHold = undefined
+  release()
+  await clock.settle()
+
+  expect(await ui.find({ type: 'Text', text: /#12/ })).toBe(undefined)
   expect(await ui.find({ type: 'Text', text: /レビュー待ちはありません/ })).toBeDefined()
   await ui.unmount()
 })
