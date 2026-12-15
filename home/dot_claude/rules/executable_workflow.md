@@ -1,6 +1,6 @@
 # Workflow Rules (Tier 3)
 
-フロー: `consult → research → plan → review → implement → verify → done`
+フロー: `consult → research → grill → plan → review → implement → verify → done`
 
 ## Session Scoping
 
@@ -25,7 +25,7 @@
 
 モード別追加:
 - **直接実行**: 上記のみ。Phase 6 で `verify-results.md` 簡略版、Phase 7 で `- Status: done` 追記
-- **簡易/フル**: 続けて `research.md` / `plan.md` を書く
+- **簡易/フル**: 続けて `research.md` を書き、Phase 1.5 で詰めてから `plan.md` を書く
 
 ### 調査内容（簡易/フルのみ）
 
