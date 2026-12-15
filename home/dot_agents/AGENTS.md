@@ -12,7 +12,12 @@
 
 **skill を編集するときは、必ず実体パス（`~/.agents/skills/<name>/...`）を直接開いて編集する。** シンボリックリンク経由のパス（例: `~/.claude/skills/<name>/...`）で編集すると、dotfiles 管理ツール（chezmoi）が変更を検知できず、同期が静かに漏れることがある。
 
-**GitHub リポジトリから skill を導入するときは `gh skill install <owner>/<repo> --agent claude-code --scope user` を使う。** npm の `skills` パッケージは使わない。
+**GitHub リポジトリから skill を導入するときは `gh skill install <owner>/<repo> <skill のパス> --agent universal --scope user --pin <commit SHA>` を使う。** npm の `skills` パッケージは使わない。
+
+- `--agent universal` は実体を `~/.agents/skills/<name>/` に置く。`--agent claude-code` だと実体が `~/.claude/skills/` 側に入り、上の「実体は `~/.agents/skills`」とずれる
+- `--pin` は、上流の SKILL.md を読んだうえで、そのコミットに固定するため。`gh skill update` で上げるときも差分を読んでから上げる
+- 入れたあと `ln -s ../../.agents/skills/<name> ~/.claude/skills/<name>` で symlink を張り、両方を `chezmoi add` する
+- chezmoi の autoCommit は無効で、PostToolUse hook も Bash で入れたファイルは commit しない。`chezmoi git -- add` → `commit` → `push` を手で行う
 
 ## chezmoi ルール
 
