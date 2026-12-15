@@ -12,7 +12,7 @@ just = "1.59.0"
 "npm:vercel" = "68.7.0"
 uv = "0.13.13"
 age = "1.4.0"
-"github:jdx/fnox" = "1.51.0"
+"github:jdx/fnox" = "1.52.0"
 zizmor = "1.33.1"
 
 [settings]
