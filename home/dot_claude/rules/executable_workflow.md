@@ -1,6 +1,6 @@
 # Workflow Rules (Tier 3)
 
-フロー: `consult → research → grill → plan → review → implement → verify → done`
+フロー: `consult → (pre-grill) → research → grill → plan → review → implement → verify → done`
 
 ## Session Scoping
 
@@ -29,7 +29,12 @@
 
 ### 調査前の grill（フルのみ、依頼が広いとき）
 
-依頼の文面だけで Scope Guard（下記）の 2 つ以上に当たるとき、または目的が読み取れないときは、調査やサブエージェントを起動する前に `grilling` skill を起動し、次の 3 点だけを詰める。目的が決まらないまま調べると、範囲を広く取りすぎる。
+次のどちらかに当たるときは、調査とサブエージェントの起動より前に `grilling` skill を起動する。
+
+- 依頼の文面だけで、Scope Guard（下記）の 2 つ以上に当たる
+- 依頼の目的が読み取れない
+
+詰めるのは次の 3 点だけ。目的が決まらないまま調べると、調べる範囲を広く取りすぎる。
 
 - **目的**: 成果物を何に使うか（何の判断・作業につながるか）
 - **範囲**: 対象と優先順位。今回扱わないもの
