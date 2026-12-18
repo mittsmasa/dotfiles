@@ -982,6 +982,35 @@ test('確認中、各指摘に送り先が出て、行に付く数はインラ�
   await ui.unmount()
 })
 
+test('詳細でも、diff の行に乗らない指摘には送る前から「本文へ」が出る', async ($, on) => {
+  const { clock } = world(on, [
+    review({
+      findings: [
+        // On a line the diff shows, on a file it does not, and one taken out that goes nowhere.
+        finding({ id: 'f1', severity: 'recommended' }),
+        finding({ id: 'f2', severity: 'recommended', file: 'docs/guide.md', line: 3 }),
+        finding({ id: 'f3', severity: 'suggestion', file: 'docs/guide.md', line: 4, isAdopted: false }),
+      ],
+    }),
+  ])
+  await begin($, clock)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: `row:${KEY}` })
+  await clock.settle()
+  expect(await ui.findAll({ type: 'Text', text: /^本文へ$/ })).toHaveLength(1)
+
+  // A place typed by hand that the diff does not show is told the same way.
+  await ui.press({ key: 'add' })
+  await clock.settle()
+  await ui.input({ key: 'add-place', text: 'docs/guide.md:9', kind: 'submit' })
+  await clock.settle()
+  await ui.input({ key: 'add-body', text: '手で足したコメントです', kind: 'submit' })
+  await clock.settle()
+  expect(await ui.findAll({ type: 'Text', text: /^本文へ$/ })).toHaveLength(2)
+  await ui.unmount()
+})
+
 test('確認中は指摘を開いても確認が残り、編集・外す・追加は出ない', async ($, on) => {
   const { clock } = world(on, [review({ findings: [finding({ severity: 'recommended' })] })])
   await begin($, clock)
