@@ -1081,6 +1081,14 @@ test('reviewerPrompt lists the viewpoint files in reading order and treats check
   expect(prompt).toContain('not findings')
 })
 
+test('reviewerPrompt asks for a line the diff shows, and for the real place in comment when the problem is outside the hunks', () => {
+  const prompt = promptWith({})
+
+  expect(prompt).toContain('line is a right-side line the diff shows for that file')
+  expect(prompt).toContain('put the finding on the changed line that causes or\n  shows it, and name the real place in comment as `path:line`')
+  expect(prompt).toContain('A point only about a file the diff does not touch is not a finding: put it under humanReview.')
+})
+
 test('reviewerPrompt asks a viewpoint finding for its viewpoint in reason and the case that breaks in comment', () => {
   const prompt = promptWith({ skillFiles: ['/team/a.md'] })
 
