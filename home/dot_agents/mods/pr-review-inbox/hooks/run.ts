@@ -29,6 +29,7 @@ import {
   headLabelsOf,
   headOf,
   mergeArgs,
+  offDiffIds,
   parseDiffLines,
   parseLeftLines,
   setAllAdopted,
@@ -1225,7 +1226,7 @@ export async function saveEdit($: EngineInterface, key: string, id: string, text
   await setMode($, undefined)
 }
 
-export async function addComment($: EngineInterface, key: string, body: string) {
+export async function addComment($: EngineInterface, config: Config, key: string, body: string) {
   const review = inbox.reviews.find(one => one.key === key)
   const mode = inbox.mode
   if (!review || !isOpen(review) || mode?.kind !== 'add') return
@@ -1234,6 +1235,8 @@ export async function addComment($: EngineInterface, key: string, body: string) 
   if ('error' in added) return setMode($, { ...mode, error: added.error })
   await patch($, key, () => added.review)
   await setMode($, undefined)
+  // A place typed by hand may be a line the diff does not show.
+  await refreshWithDiff($, config)
 }
 
 export async function requeue($: EngineInterface, config: Config, key: string) {
