@@ -155,6 +155,11 @@ export type Inbox = {
   }
   /** Keys of the reviews whose diff is saved, so their findings can be placed. */
   withDiff: string[]
+  /**
+   * By review key, the ids of the findings no line of the saved diff can hold:
+   * sent, they go into the review body. Only reviews that can still be sent.
+   */
+  offDiff?: Record<string, string[]>
 }
 
 declare module 'claude-code' {
