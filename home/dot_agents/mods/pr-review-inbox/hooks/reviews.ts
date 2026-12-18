@@ -1419,6 +1419,19 @@ const FINDING_CONTRACT = [
 ].join('\n')
 
 /**
+ * Where a finding lands: GitHub hangs a comment only on a line the diff shows,
+ * and the mod sends any other finding in the review body.
+ */
+const PLACE_GUIDE = [
+  'file and line put a finding on a line of the diff, where it is sent as an inline comment:',
+  '- line is a right-side line the diff shows for that file: an added line or a context line inside a hunk.',
+  '- When the problem sits on a line outside the hunks, put the finding on the changed line that causes or',
+  '  shows it, and name the real place in comment as `path:line`.',
+  '- A point only about a file the diff does not touch is not a finding: put it under humanReview.',
+  '- A finding on any other line cannot go inline: it lands in the review body, away from the code.',
+].join('\n')
+
+/**
  * The repository's written conventions over the look of its existing code: a
  * reviewer that copies nearby code passes on what the documents forbid.
  */
