@@ -1007,7 +1007,9 @@ test('詳細でも、diff の行に乗らない指摘には送る前から「本
   await clock.settle()
   await ui.input({ key: 'add-body', text: '手で足したコメントです', kind: 'submit' })
   await clock.settle()
-  expect(await ui.findAll({ type: 'Text', text: /^本文へ$/ })).toHaveLength(2)
+  // The row's tags are drawn as one text: 本文へ · 自分.
+  expect(await ui.findAll({ type: 'Text', text: /^本文へ$/ })).toHaveLength(1)
+  expect(await ui.find({ type: 'Text', text: /^本文へ · 自分$/ })).toBeDefined()
   await ui.unmount()
 })
 
