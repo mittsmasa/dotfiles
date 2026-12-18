@@ -967,7 +967,9 @@ test('確認中、各指摘に送り先が出て、行に付く数はインラ�
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: `row:${KEY}` })
   await clock.settle()
-  expect(await ui.find({ type: 'Text', text: /^(行に付く|本文へ)$/ })).toBe(undefined)
+  // Before the confirm, only the finding off the diff says where it goes.
+  expect(await ui.find({ type: 'Text', text: /^行に付く$/ })).toBe(undefined)
+  expect(await ui.findAll({ type: 'Text', text: /^本文へ$/ })).toHaveLength(1)
   await ui.press({ key: 'comment' })
   await clock.settle()
 
