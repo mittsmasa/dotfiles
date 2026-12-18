@@ -1196,11 +1196,18 @@ async function dropSaved($: EngineInterface, config: Config, review: Commit) {
 
 async function refreshWithDiff($: EngineInterface, config: Config) {
   const withDiff: string[] = []
+  const offDiff: Record<string, string[]> = {}
   for (const review of inbox.reviews.filter(one => one.status === 'done')) {
     const path = diffPathOf(config, review)
-    if (path && (await $.fs.exists(path))) withDiff.push(review.key)
+    if (!path || !(await $.fs.exists(path))) continue
+    withDiff.push(review.key)
+    // Only a review that can still be sent says where its findings would go.
+    if (!isOpen(review)) continue
+    const diff = await $.fs.read(path).then(String, () => undefined)
+    const ids = diff === undefined ? [] : offDiffIds(review, parseDiffLines(diff), parseLeftLines(diff))
+    if (ids.length > 0) offDiff[review.key] = ids
   }
-  await mutate($, state => ({ ...state, withDiff }))
+  await mutate($, state => ({ ...state, withDiff, offDiff }))
 }
 
 const isOpen = (review: Review) => review.status === 'done' && review.postedAt === undefined
