@@ -305,6 +305,8 @@ export const register: Register = (on, options) => {
       const isShown = state.openFindingId === one.id
       const isEditing = isEditable && mode?.kind === 'edit' && mode.id === one.id
       const placed = placedTag(one.id)
+      // A finding no line of the diff holds is said to go into the body before it is sent too.
+      const isOffDiff = isEditable && one.isAdopted && (state.offDiff?.[review.key] ?? []).includes(one.id)
       // While a request is pending the row says where the finding goes, in place of what it is.
       // The edge's colour already tells the severity; only a blocker is also written.
       const tags =
@@ -314,6 +316,7 @@ export const register: Register = (on, options) => {
               one.source !== 'human' && one.severity === 'blocker' ? one.severity : undefined,
               one.isUnsure ? '要確認' : undefined,
               one.side === 'LEFT' ? '削除行' : undefined,
+              isOffDiff ? PLACED.body : undefined,
               one.source === 'human' ? '自分' : undefined,
               one.isAdopted ? undefined : '外した',
             ].filter(Boolean)
