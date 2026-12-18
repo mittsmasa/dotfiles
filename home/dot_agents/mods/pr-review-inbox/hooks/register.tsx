@@ -538,7 +538,7 @@ export const register: Register = (on, options) => {
                 rows={3}
                 submitLabel="追加"
                 autoFocus
-                onSubmit={value => void addComment($, review.key, value)}
+                onSubmit={value => void addComment($, ready, review.key, value)}
               />
               {mode.error !== undefined && <Text color="error">{mode.error}</Text>}
               <Box flexDirection="row">
@@ -794,7 +794,7 @@ export const register: Register = (on, options) => {
                 label="本文"
                 rows={3}
                 submitLabel="追加"
-                onSubmit={value => void addComment($, review.key, value)}
+                onSubmit={value => void addComment($, ready, review.key, value)}
               />
               {mode.error !== undefined && <Text color="error">{mode.error}</Text>}
               <Box flexDirection="row">
