@@ -154,6 +154,15 @@ export function splitForReview(
 }
 
 /**
+ * The findings that would go into the review body, taken out or not: told by
+ * the same split a request is built from, so the detail can say so before
+ * anything is sent.
+ */
+export function offDiffIds(review: Review, diffLines: Lines, leftLines: Lines = {}): string[] {
+  return splitForReview(setAllAdopted(review, true), diffLines, leftLines).inBody.map(finding => finding.id)
+}
+
+/**
  * A finding's comment as sent, led by its severity. A person's own comment
  * goes as written: its severity is a default nobody chose.
  */
