@@ -1808,6 +1808,7 @@ export function reviewerPrompt(input: {
     ...(input.previousPath ? [`${FOLLOWUP_GUIDE}\nEarlier review comments: ${input.previousPath}`] : []),
     `Changed files:\n${input.files.slice(0, 200).map(file => `- ${file}`).join('\n')}`,
     SEVERITY_GUIDE,
+    PLACE_GUIDE,
     'Set isUnsure to true when the finding depends on a spec you cannot see, or on something you could only\n' +
       'settle by running a command.',
     input.commentStyle?.trim() || COMMENT_STYLE,
