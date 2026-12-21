@@ -592,10 +592,10 @@ const removalsOf = (argv: readonly (readonly string[])[], number: number) =>
   argv.filter(one => one.includes('remove') && one.some(arg => arg.endsWith(`/review-${number}`))).length
 
 test('a reviewer past the timeout but still at work keeps its worktree and its slot', async ($, on) => {
-  const { clock, calls, agents } = reviewersAtWork(on, 10, [KEY, 'acme/widgets#13', 'acme/widgets#14'], [queued(15)])
+  const { clock, calls, agents } = reviewersAtWork(on, 10, [KEY, 'acme/widgets#13', 'acme/widgets#14', 'acme/widgets#15', 'acme/widgets#16'], [queued(17)])
   await begin($, clock)
 
-  // Past the 15 minutes, and on to 40: all three slots stay taken.
+  // Past the 15 minutes, and on to 40: all five slots stay taken.
   await clock.advance(30 * 60 * 1000)
   expect(removals(calls.argv)).toBe(0)
   expect(calls.spawn).toBe(0)
@@ -626,8 +626,8 @@ test('a reviewer still at work is given up on after the hard limit', async ($, o
 /** Lets every pending promise run, with the mocked clock standing still. */
 const afterPending = () => new Promise<void>(resolve => setTimeout(resolve, 0))
 
-test('three reviewers at work fill the slots, and one ending lets the next start', async ($, on) => {
-  const { clock, calls } = reviewersAtWork(on, 1, [KEY, 'acme/widgets#13', 'acme/widgets#14'], [queued(15)])
+test('five reviewers at work fill the slots, and one ending lets the next start', async ($, on) => {
+  const { clock, calls } = reviewersAtWork(on, 1, [KEY, 'acme/widgets#13', 'acme/widgets#14', 'acme/widgets#15', 'acme/widgets#16'], [queued(17)])
   await begin($, clock)
   expect(calls.spawn).toBe(0)
 

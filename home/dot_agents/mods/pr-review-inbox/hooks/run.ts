@@ -129,7 +129,7 @@ type Running = {
 }
 
 /** How many reviews go at once: those a reviewer is at work on, and those being set up for one. */
-const MAX_PARALLEL = 3
+const MAX_PARALLEL = 5
 
 // The module's own copy of what the store holds; rebuilt by `init` on a reload.
 let inbox: Inbox = EMPTY
