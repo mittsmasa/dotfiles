@@ -21,5 +21,7 @@
 | G5 | 全角の「，」「．」 | prh（G5） |
 | nakaguro | 中黒で 3 語以上を並べる | prh |
 | dash | 地の文のダッシュ | prh |
+| metaphor | 比喩の動詞（効く、倒す、潰す、溶かす、静かに〜）。「潰す」は字義どおりの使い方でも検出する | prh |
+| bold | 太字にならず、そのまま表示される `**`。cjkFriendlyEmphasis を有効にしたサイトの原稿では、この指摘は無視してよい | prh |
 
 linter で拾わないもの: 「の」の連鎖（B3 の一部）。no-doubled-joshi は「の」の重なりを常に例外にしており、strict にするとほかの例外も外れて誤検知が増えるため。`references/review.md` のチェックリストで見る。
