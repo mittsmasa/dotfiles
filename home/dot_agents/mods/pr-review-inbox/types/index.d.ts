@@ -83,11 +83,17 @@ export type Review = {
   humanReview: string[]
   /** My earlier reviews, as the last fetch read them; absent when I have not reviewed it. */
   history?: History
+  /** My earlier reviews could not be read and none were held: there may be some nobody saw. */
+  isHistoryUnread?: true
   /** The pre-read's view of the earlier threads; absent when it was given none. */
   followups?: Followup[]
   /** What the reviewer verified; absent on a review kept from before it was asked for. */
   checked?: string[]
   skipped: string[]
+  /** The result does not hold everything: findings dropped or cut, or a diff handed over in part. */
+  isPartial?: true
+  /** Why the automatic reply did not go: held back before sending, or tried and failed. */
+  autoReply?: { kind: 'held' | 'failed'; reason: string }
   isRead: boolean
   reviewedAt?: string
   postedAt?: string
@@ -97,8 +103,8 @@ export type Review = {
   mergeError?: string
 }
 
-/** The two reviews this mod can send; it has no way to request changes. */
-export type ReviewEvent = 'COMMENT' | 'APPROVE'
+/** The reviews this mod can send. */
+export type ReviewEvent = 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES'
 
 /** What the selected review's detail is doing besides listing findings. */
 export type Mode =
@@ -153,6 +159,8 @@ export type Inbox = {
     /** Whether the open file is drawn as saved; absent, changes of whitespace alone are folded. */
     showsWhitespace?: boolean
   }
+  /** Keys of the reviews being sent by the automatic reply now; not kept across a reload. */
+  autoSending?: string[]
   /** Keys of the reviews whose diff is saved, so their findings can be placed. */
   withDiff: string[]
   /**

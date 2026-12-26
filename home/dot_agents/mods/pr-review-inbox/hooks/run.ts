@@ -3,7 +3,7 @@
 import { atom, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { History, Inbox, Mode, Placement, Review, ReviewEvent } from '../types'
+import type { History, Inbox, Mode, Placement, Review, ReviewEvent, ReviewPayload } from '../types'
 import { fileDiff, filesOf, hunkAt, pageCountOf, shownRows } from './diff'
 import type { RepoConfig } from './reviews'
 import {
@@ -18,12 +18,15 @@ import {
 } from './profile'
 import type { CheckResult } from './profile'
 import {
+  AUTO_REPLY_LEAD,
   DEFAULT_APPROVE_COMMENT,
   addHumanComment,
+  autoReplyOf,
   buildReviewPayload,
   canApprove,
   canComment,
   canMerge,
+  canRequestChanges,
   editComment,
   headArgs,
   headLabelsOf,
@@ -83,6 +86,7 @@ import {
   reviewScope,
   buildSearchArgv,
   searchedKeys,
+  shortName,
   timeoutAction,
   toPosted,
   viewArgs,
@@ -105,6 +109,7 @@ export type Config = {
   profile: RepoConfig['profile']
   schedule: RepoConfig['schedule']
   mergeLabel?: string
+  autoReply: boolean
   /** The viewpoint files that are plain files, in reading order; not yet resolved. */
   viewpoints: string[]
   /** What the config file had wrong, shown after a fetch. */
@@ -490,7 +495,7 @@ export function toggleWhitespace($: EngineInterface) {
 export function startLineComment($: EngineInterface, file: string, line: number, side?: 'LEFT') {
   return mutate($, state => {
     const review = state.reviews.find(one => one.key === state.selectedKey)
-    const isBusy = isSending || state.mode?.kind === 'confirm' || state.mode?.kind === 'sending'
+    const isBusy = (review && isLocked(review.key)) || state.mode?.kind === 'confirm' || state.mode?.kind === 'sending'
     const isOnDiff = state.diffView !== undefined && state.diffView.key === state.selectedKey
 
     return !review || !isOpen(review) || isBusy || !isOnDiff
@@ -567,7 +572,7 @@ export async function makeConfig($: EngineInterface, options: Readonly<Record<st
   const home = (await $.env.get('HOME')) ?? ''
   const offset = Number(options.utcOffsetMinutes)
   const text = await $.fs.read(`${home}/${CONFIG_FILE}`).then(String, () => undefined)
-  const { repos, criteria, sources, clonePath, profile, schedule, mergeLabel, warnings } = parseConfig(text, home)
+  const { repos, criteria, sources, clonePath, profile, schedule, mergeLabel, autoReply, warnings } = parseConfig(text, home)
   const picked = await resolveViewpoints(profile.viewpoints, {
     list: path => $.fs.list(path),
     stat: path => $.fs.stat(path),
@@ -582,6 +587,7 @@ export async function makeConfig($: EngineInterface, options: Readonly<Record<st
     profile,
     schedule,
     ...(mergeLabel ? { mergeLabel } : {}),
+    autoReply,
     viewpoints: picked.files,
     warnings: [...warnings, ...picked.warnings],
     utcOffsetMinutes: Number.isFinite(offset) ? offset : 0,
@@ -985,9 +991,8 @@ async function prepareReview($: EngineInterface, config: Config, review: Review)
       120_000,
     )
     await $.fs.write(diffPath, diff.stdout.slice(0, 3_000_000))
-    const skipped = [
-      ...(diff.isStdoutTruncated || diff.stdout.length > 3_000_000 ? ['diff の一部（大きすぎる）'] : []),
-    ]
+    const isDiffCut = diff.isStdoutTruncated || diff.stdout.length > 3_000_000
+    const skipped = isDiffCut ? ['diff の一部（大きすぎる）'] : []
     // Only what changed since an earlier pre-read, where there is one to build on. Its
     // findings go beside the diff, in the folder the reviewer already reads.
     const sincePath = `${scanDir}/since.diff`
@@ -1104,6 +1109,7 @@ async function prepareReview($: EngineInterface, config: Config, review: Review)
       agentId,
       reviewStartedAt: startedAt,
       skipped,
+      isPartial: isDiffCut ? true : undefined,
     }))
     await onTimeout($, config, review.key)
   } catch (error) {
@@ -1146,6 +1152,8 @@ export async function onTurnComplete(
   await patch($, mine.key, one =>
     accepted.kind === 'accept' ? accepted.review : fail(one, accepted.reason),
   )
+  // Not awaited, and ahead of `finish`: that one also sets the next review up, which takes minutes.
+  if (accepted.kind === 'accept') void autoReply($, config, mine.key)
   await finish($, config, mine.key, accepted.kind === 'accept')
 }
 
@@ -1214,22 +1222,22 @@ async function refreshWithDiff($: EngineInterface, config: Config) {
 const isOpen = (review: Review) => review.status === 'done' && review.postedAt === undefined
 
 export function toggle($: EngineInterface, key: string, id: string) {
-  return patch($, key, review => (isOpen(review) && !isSending ? toggleAdopted(review, id) : review))
+  return patch($, key, review => (isOpen(review) && !isLocked(key) ? toggleAdopted(review, id) : review))
 }
 
 export function adoptAll($: EngineInterface, key: string, isAdopted: boolean) {
-  return patch($, key, review => (isOpen(review) && !isSending ? setAllAdopted(review, isAdopted) : review))
+  return patch($, key, review => (isOpen(review) && !isLocked(key) ? setAllAdopted(review, isAdopted) : review))
 }
 
 export async function saveEdit($: EngineInterface, key: string, id: string, text: string) {
-  await patch($, key, review => (isOpen(review) && !isSending ? editComment(review, id, text) : review))
+  await patch($, key, review => (isOpen(review) && !isLocked(key) ? editComment(review, id, text) : review))
   await setMode($, undefined)
 }
 
 export async function addComment($: EngineInterface, config: Config, key: string, body: string) {
   const review = inbox.reviews.find(one => one.key === key)
   const mode = inbox.mode
-  if (!review || !isOpen(review) || mode?.kind !== 'add') return
+  if (!review || !isOpen(review) || isLocked(key) || mode?.kind !== 'add') return
   // A line pressed on the diff is the place; the field of the detail's form is not read then.
   const added = addHumanComment(review, { place: mode.at ?? mode.place, body })
   if ('error' in added) return setMode($, { ...mode, error: added.error })
@@ -1240,17 +1248,24 @@ export async function addComment($: EngineInterface, config: Config, key: string
 }
 
 export async function requeue($: EngineInterface, config: Config, key: string) {
-  const open = inbox.reviews.find(review => review.key === key && isOpen(review))
-  if (open) await dropSaved($, config, open)
-  if (open) await removeWorktree($, config, key)
+  const open = inbox.reviews.find(review => review.key === key && isOpen(review) && !isLocked(key))
+  if (!open) return
+  await dropSaved($, config, open)
+  await removeWorktree($, config, key)
   // Asked for by hand: the whole pull request is read again, not the changes since an earlier pre-read.
-  if (open) fullOnly.add(key)
+  fullOnly.add(key)
   await patch($, key, review =>
     isOpen(review)
-      ? { ...review, status: 'queued', findings: [], followups: undefined, humanReview: [], checked: [], skipped: [] }
+      ? { ...review, status: 'queued', findings: [], followups: undefined, humanReview: [], checked: [], skipped: [], autoReply: undefined }
       : review,
   )
   await pump($, config)
+}
+
+const CAN_SEND: Readonly<Record<ReviewEvent, (review: Review) => boolean>> = {
+  COMMENT: canComment,
+  APPROVE: canApprove,
+  REQUEST_CHANGES: canRequestChanges,
 }
 
 /**
@@ -1266,8 +1281,8 @@ export async function openConfirm(
 ) {
   const review = inbox.reviews.find(one => one.key === key)
   const path = review && diffPathOf(config, review)
-  if (!review || !path || isSending) return
-  if (event === 'COMMENT' ? !canComment(review) : !canApprove(review)) return
+  if (!review || !path || isLocked(key)) return
+  if (!CAN_SEND[event](review)) return
   if (merge && (event !== 'APPROVE' || !canMerge(review, config.mergeLabel))) return
   const diff = await $.fs.read(path).then(String, () => undefined)
   if (diff === undefined) return refreshWithDiff($, config)
@@ -1279,7 +1294,8 @@ export async function openConfirm(
     ...inline.map(finding => [finding.id, 'inline'] as const),
     ...inBody.map(finding => [finding.id, 'body'] as const),
   ])
-  const comment = inbox.approveComment ?? DEFAULT_APPROVE_COMMENT
+  // The field's words are an approval's: no other review goes with them.
+  const comment = event === 'APPROVE' ? (inbox.approveComment ?? DEFAULT_APPROVE_COMMENT) : undefined
   await setMode($, {
     kind: 'confirm',
     payload: buildReviewPayload(review, diffLines, event, comment, leftLines),
@@ -1294,87 +1310,166 @@ export async function approveWith($: EngineInterface, config: Config, key: strin
   await openConfirm($, config, key, 'APPROVE', merge)
 }
 
+/**
+ * Sends one review to GitHub and keeps what was sent, for the confirm screen's
+ * press and for the automatic reply alike. It knows nothing of the screen, and
+ * guards against no second call: its callers hold the key in `delivering`.
+ * Throws when the review did not go; resolves why a merge after it did not.
+ */
+async function deliver(
+  $: EngineInterface,
+  config: Config,
+  review: Review,
+  payload: ReviewPayload,
+  // `mergeLabel`: merge after the approval, as long as the pull request still carries this label.
+  how: { mergeLabel?: string; isAuto?: true } = {},
+): Promise<{ mergeError?: string }> {
+  const { key, headSha } = review
+  const slot = slotOf(key)
+  const head = headArgs(key)
+  if (!slot || !head) throw new Error('PR を特定できません')
+  const current = await run($, head, config)
+  if (current.exitCode !== 0) throw new Error(firstLine(current.stderr) || 'PR の状態を確認できません')
+  if (headOf(current.stdout) !== headSha) {
+    throw new Error('PR が更新されています。もう一度レビューしてから送ってください')
+  }
+  // The label is read again now: one taken off since the search stops the whole request.
+  if (how.mergeLabel !== undefined && !headLabelsOf(current.stdout).includes(how.mergeLabel)) {
+    throw new Error(`ラベル「${how.mergeLabel}」が外れています。承認だけなら「承認して送る」を使ってください`)
+  }
+  const dir = `${config.dataDir}/payloads/${slot}`
+  const payloadPath = `${dir}/${headSha}.json`
+  await $.process.run(['mkdir', '-p', dir])
+  await $.fs.write(payloadPath, JSON.stringify(payload))
+  const post = postArgs(key, payloadPath) as string[]
+  const posted = await run($, post, config)
+  if (posted.exitCode !== 0) throw new Error(firstLine(posted.stderr) || '送信に失敗しました')
+  const sent = {
+    postedAt: (await now($)).toISOString(),
+    postedUrl: postedUrlOf(posted.stdout),
+    postedEvent: payload.event,
+  }
+  // A fetch may have put a newer commit in its place meanwhile: that one was not sent.
+  const patchSent = (change: Partial<Review>) =>
+    patch($, key, one => (one.headSha === headSha ? { ...one, ...change } : one))
+  await patchSent(sent)
+  // The approval went; the merge failing now takes nothing back. It is kept on the review, not thrown.
+  let mergeError: string | undefined
+  if (how.mergeLabel !== undefined) {
+    const args = mergeArgs(key, headSha)
+    const merged = args ? await run($, args, config) : undefined
+    if (!merged || merged.exitCode !== 0) {
+      mergeError = (merged && firstLine(merged.stderr)) || 'マージできませんでした'
+      await patchSent({ mergeError })
+    }
+  }
+  // Kept beside the result: the same commit coming back must not be sent twice.
+  const saved = savedPathsOf(config, review)
+  if (saved) {
+    const note = { ...sent, ...(mergeError ? { mergeError } : {}), ...(how.isAuto ? { isAuto: true } : {}) }
+    await $.process.run(['mkdir', '-p', saved.dir]).catch(() => undefined)
+    await $.fs.write(saved.posted, JSON.stringify(note)).catch(() => undefined)
+  }
+  await removeWorktree($, config, key)
+
+  return { mergeError }
+}
+
 // Set and cleared synchronously: two presses of 送信する must not both pass.
 let isSending = false
+// The reviews on their way to GitHub, by either path: added with no await after the check.
+const delivering = new Set<string>()
 
-/**
- * Sends the request the confirm screen is showing. Called from that screen's
- * 送信する press and nowhere else: no timer, subagent or prompt reaches it.
- */
+/** True while the review must not be changed or sent: another press is sending, or it is itself on its way. */
+const isLocked = (key: string) => isSending || delivering.has(key)
+
+/** Sends the request the confirm screen is showing: called from that screen's 送信する press alone. */
 export async function send($: EngineInterface, config: Config, key: string) {
   const review = inbox.reviews.find(one => one.key === key)
   const mode = inbox.mode
-  const slot = slotOf(key)
-  const head = headArgs(key)
-  if (!review || !slot || !head || !isOpen(review)) return
-  if (mode?.kind !== 'confirm' || inbox.selectedKey !== key || isSending) return
+  if (!review || !isOpen(review)) return
+  if (mode?.kind !== 'confirm' || inbox.selectedKey !== key || isLocked(key)) return
   const { payload, placement } = mode
   // Carried through sending and back to the confirm on a failure, so a second press still merges.
   const merge = mode.merge === true ? { merge: true as const } : {}
-  const mergeLabel = config.mergeLabel
+  const { mergeLabel } = config
   if (payload.commit_id !== review.headSha) return
   if (mode.merge && (payload.event !== 'APPROVE' || mergeLabel === undefined)) return
   isSending = true
+  delivering.add(key)
   let error: string | undefined
   let mergeError: string | undefined
   try {
     await mutate($, state => ({ ...state, mode: { kind: 'sending', payload, placement, ...merge } }))
-    const current = await run($, head, config)
-    if (current.exitCode !== 0) throw new Error(firstLine(current.stderr) || 'PR の状態を確認できません')
-    if (headOf(current.stdout) !== review.headSha) {
-      throw new Error('PR が更新されています。もう一度レビューしてから送ってください')
-    }
-    // The label is read again now: one taken off since the search stops the whole request.
-    if (mode.merge && !headLabelsOf(current.stdout).includes(mergeLabel as string)) {
-      throw new Error(`ラベル「${mergeLabel}」が外れています。承認だけなら「承認して送る」を使ってください`)
-    }
-    const dir = `${config.dataDir}/payloads/${slot}`
-    const payloadPath = `${dir}/${review.headSha}.json`
-    await $.process.run(['mkdir', '-p', dir])
-    await $.fs.write(payloadPath, JSON.stringify(payload))
-    const post = postArgs(key, payloadPath) as string[]
-    const posted = await run($, post, config)
-    if (posted.exitCode !== 0) throw new Error(firstLine(posted.stderr) || '送信に失敗しました')
-    const sent = {
-      postedAt: (await now($)).toISOString(),
-      postedUrl: postedUrlOf(posted.stdout),
-      postedEvent: payload.event,
-    }
-    await patch($, key, one => ({ ...one, ...sent }))
-    // The approval went; the merge failing now takes nothing back. It is kept on the review, not thrown.
-    if (mode.merge) {
-      const args = mergeArgs(key, review.headSha)
-      const merged = args ? await run($, args, config) : undefined
-      if (!merged || merged.exitCode !== 0) {
-        mergeError = (merged && firstLine(merged.stderr)) || 'マージできませんでした'
-        await patch($, key, one => ({ ...one, mergeError }))
-      }
-    }
-    // Kept beside the result: the same commit coming back must not be sent twice.
-    const saved = savedPathsOf(config, review)
-    if (saved) {
-      await $.process.run(['mkdir', '-p', saved.dir]).catch(() => undefined)
-      await $.fs.write(saved.posted, JSON.stringify({ ...sent, ...(mergeError ? { mergeError } : {}) })).catch(() => undefined)
-    }
-    await removeWorktree($, config, key)
+    const sent = await deliver($, config, review, payload, mode.merge ? { mergeLabel } : {})
+    mergeError = sent.mergeError
   } catch (failure) {
     error = firstLine(String(failure instanceof Error ? failure.message : failure))
   } finally {
     isSending = false
+    delivering.delete(key)
   }
   // A sent review leaves nothing to do: it leaves the list at once. One whose merge failed stays, with why.
   const isDone = error === undefined && mergeError === undefined
   await mutate($, state => ({
     ...state,
     mode: error === undefined ? undefined : { kind: 'confirm', payload, placement, ...merge, error },
-    ...(isDone
-      ? {
-          selectedKey: undefined,
-          diffView: undefined,
-          reviews: state.reviews.map(one => (one.key === key ? { ...one, isRead: true } : one)),
-        }
-      : {}),
+    ...(isDone ? { selectedKey: undefined, diffView: undefined, reviews: withRead(state.reviews, review) } : {}),
   }))
+}
+
+/** The list with a sent review taken off it; a newer commit of the same pull request stays. */
+const withRead = (reviews: Review[], sent: Commit) =>
+  reviews.map(one => (one.key === sent.key && one.headSha === sent.headSha ? { ...one, isRead: true } : one))
+
+// ---- the automatic reply ----
+
+const AUTO_REPLIED: Readonly<Record<ReviewEvent, string>> = {
+  APPROVE: 'を承認しました',
+  COMMENT: 'にコメントしました',
+  REQUEST_CHANGES: 'に Request changes を送りました',
+}
+
+/**
+ * Answers a pre-read that has just been accepted, with no press: called from
+ * `onTurnComplete` alone, so a result kept from before is never sent. Tried
+ * once: after a timeout nobody knows whether the review arrived.
+ */
+async function autoReply($: EngineInterface, config: Config, key: string) {
+  const review = inbox.reviews.find(one => one.key === key)
+  // One marked read while it was being read is no longer wanted here.
+  if (!config.autoReply || !review || !isOpen(review) || review.isRead || delivering.has(key)) return
+  delivering.add(key)
+  const settle = (outcome: Review['autoReply']) =>
+    patch($, key, one => (one.headSha === review.headSha ? { ...one, autoReply: outcome } : one))
+  try {
+    if (!(await ensureOwner($, config))) return
+    const decided = autoReplyOf(review)
+    if ('held' in decided) {
+      await settle({ kind: 'held', reason: decided.held })
+
+      return
+    }
+    await mutate($, state => ({ ...state, autoSending: [...(state.autoSending ?? []), key] }))
+    const path = diffPathOf(config, review)
+    const diff = path && (await $.fs.read(path).then(String, () => undefined))
+    if (diff === undefined) throw new Error('保存した差分を読めません')
+    const payload = buildReviewPayload(review, parseDiffLines(diff), decided.event, AUTO_REPLY_LEAD, parseLeftLines(diff))
+    await deliver($, config, review, payload, { isAuto: true })
+    await mutate($, state => ({
+      ...state,
+      ...(state.selectedKey === key ? { selectedKey: undefined, diffView: undefined, mode: undefined } : {}),
+      reviews: withRead(state.reviews, review),
+    }))
+    const name = shortName(key, config.sources)
+    $.ui.toast(`自動返信: ${name.number} ${name.repo} ${AUTO_REPLIED[decided.event]}`, { timeoutMs: 10_000 })
+  } catch (failure) {
+    const reason = firstLine(String(failure instanceof Error ? failure.message : failure))
+    await settle({ kind: 'failed', reason }).catch(() => undefined)
+  } finally {
+    delivering.delete(key)
+    await mutate($, state => ({ ...state, autoSending: state.autoSending?.filter(one => one !== key) })).catch(() => undefined)
+  }
 }
 
 // ---- the guard in front of a subagent's tool calls ----

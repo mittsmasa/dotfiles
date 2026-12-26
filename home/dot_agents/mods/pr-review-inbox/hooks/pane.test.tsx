@@ -123,6 +123,8 @@ function world(
     requestedAt: [] as string[],
     isDown: false,
     isRefusingReviews: false,
+    // Set, every review posted waits for it, so a send stays on its way while something else runs.
+    postHold: undefined as Promise<void> | undefined,
     history: undefined as unknown,
     isHistoryDown: false,
     isSearchDown: false,
@@ -305,6 +307,7 @@ function world(
         isStderrTruncated: false,
       },
     }
+    if (argv.includes('POST') && github.postHold) return github.postHold.then(() => answer)
     if (isHistory && github.historyHold) return github.historyHold.then(() => answer)
     if (!(argv[0] === 'git' && argv.includes('fetch') && fetches.hold)) return answer
     fetches.inFlight += 1
@@ -566,7 +569,7 @@ function reviewerAtWork(on: On, minutesAgo: number, more: Review[] = []) {
 }
 
 // Reviewers a reload takes up, one per key, each started `minutesAgo` before the mocked now.
-function reviewersAtWork(on: On, minutesAgo: number, keys: string[], more: Review[] = []) {
+function reviewersAtWork(on: On, minutesAgo: number, keys: string[], more: Review[] = [], config: string = CONFIG_TEXT) {
   const started = new Date(Date.UTC(2026, 10, 9, 2, 0) - minutesAgo * 60 * 1000).toISOString()
   const agentOf = (key: string) => `reviewer-${key.split('#')[1]}`
   const left = keys.map(key =>
@@ -580,7 +583,7 @@ function reviewersAtWork(on: On, minutesAgo: number, keys: string[], more: Revie
     resultPath: '',
     allowedRoots: [],
   }))
-  const made = world(on, [...left, ...more], { running, reviewerAgentIds: keys.map(agentOf) })
+  const made = world(on, [...left, ...more], { running, reviewerAgentIds: keys.map(agentOf) }, undefined, config)
   for (const key of keys) made.agents.push({ id: agentOf(key), status: 'running' })
 
   return made
@@ -3293,4 +3296,241 @@ test('差分の下読みの結果を受理すると、続いた回数が写し�
 
   expect(JSON.parse(calls.written[`${SAVED}.accepted.json`] ?? 'null').incrementalRuns).toBe(2)
   expect(JSON.parse(calls.written[`${DATA}/results/acme/widgets/13/${SHA}.accepted.json`] ?? 'null').incrementalRuns).toBe(0)
+})
+
+// ---- the automatic reply ----
+
+const AUTO = JSON.stringify({ repos: { 'acme/widgets': '~/src/widgets' }, autoReply: true })
+const payloadOf = (written: Record<string, string>, number = 12) =>
+  JSON.parse(written[`${DATA}/payloads/acme/widgets/${number}/${SHA}.json`] ?? 'null') as { event: string; body?: string; comments: unknown[] } | null
+const posts = (argv: readonly (readonly string[])[], number = 12) =>
+  argv.filter(one => isPostCall(one) && one.includes(`repos/acme/widgets/pulls/${number}/reviews`)).length
+const found = (severity: string, over: object = {}) => ({ severity, reason: '理由', comment: '直すのはどうでしょうか', ...over })
+/** Ends the reviewer of #`number` with these findings, and lets what follows run. */
+async function endPreRead($: Engine, clock: { settle: () => Promise<void> }, findings: unknown, number = 12) {
+  await $.turn.complete({ agentId: `reviewer-${number}`, answer: answerOf(`acme/widgets#${number}`, findings as unknown[]) } as never)
+  await clock.settle()
+}
+
+for (const [name, findings, event, said] of [
+  ['指摘なし', [], 'APPROVE', 'を承認しました'],
+  ['suggestion', [found('suggestion')], 'APPROVE', 'を承認しました'],
+  ['recommended', [found('recommended')], 'COMMENT', 'にコメントしました'],
+  ['blocker', [found('blocker')], 'REQUEST_CHANGES', 'に Request changes を送りました'],
+] as const) {
+  test(`autoReply: ${name} の下読みが終わると、ボタンを押さずに ${event} が 1 回送られ、一覧から消える`, async ($, on) => {
+    const { clock, calls, surface } = reviewersAtWork(on, 1, [KEY], [], AUTO)
+    await begin($, clock)
+    await endPreRead($, clock, findings)
+
+    expect(posts(calls.argv)).toBe(1)
+    const payload = payloadOf(calls.written)
+    expect(payload?.event).toBe(event)
+    expect(payload?.body?.startsWith('AI自動レビュー')).toBe(true)
+    // The findings go with it, an approval's too.
+    expect(payload?.body?.includes('直すのはどうでしょうか')).toBe(findings.length > 0)
+    expect(JSON.parse(calls.written[`${SAVED}.posted.json`] ?? 'null')).toMatchObject({ postedEvent: event, isAuto: true })
+    expect(surface.toasts).toEqual([`自動返信: #12 widgets ${said}`])
+
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    expect(await ui.find({ key: `row:${KEY}` })).toBe(undefined)
+    await ui.unmount()
+    // Later fetches send nothing more, and nothing says it still waits.
+    await clock.advance(2 * HOUR)
+    expect(posts(calls.argv)).toBe(1)
+    expect(surface.toasts).toHaveLength(1)
+  })
+}
+
+test('autoReply を書かない設定では、下読みが終わっても何も送らない', async ($, on) => {
+  const { clock, calls } = reviewersAtWork(on, 1, [KEY])
+  await begin($, clock)
+  await endPreRead($, clock, [])
+
+  expect(calls.argv.filter(isPostCall)).toEqual([])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: `row:${KEY}` })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /自動送信/ })).toBe(undefined)
+  await ui.unmount()
+})
+
+test('autoReply: ほかのセッションが受付を引き継いだあとに下読みが終わっても、送らない', async ($, on) => {
+  const { clock, calls, store } = reviewersAtWork(on, 1, [KEY], [], AUTO)
+  await begin($, clock)
+  store.set('owner', { sessionId: 'session-b' })
+  await endPreRead($, clock, [])
+
+  expect(calls.argv.filter(isPostCall)).toEqual([])
+})
+
+test('autoReply: 前から下読み済みの PR と、保存済みの結果を使い回した PR には送らない', async ($, on) => {
+  const files = {
+    [`${SAVED}.accepted.json`]: JSON.stringify({ key: KEY, headSha: SHA, findings: [], humanReview: [] }),
+    [DIFF_PATH]: DIFF,
+  }
+  const done = review({ key: 'acme/widgets#13', findings: [], verdict: 'clean' })
+  const { clock, calls } = world(on, [queued(12), done], {}, files, AUTO)
+  await begin($, clock)
+  await clock.settle()
+
+  // Reused: done with no reviewer started.
+  expect(calls.spawn).toBe(0)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.findAll({ type: 'Text', text: /^指摘なし$/ })).toHaveLength(2)
+  await ui.unmount()
+  expect(calls.argv.filter(isPostCall)).toEqual([])
+})
+
+for (const [name, findings, reason] of [
+  ['形の崩れた指摘だけ', [{ severity: 'critical', reason: '知らない重さ' }], '下読みの結果に読めない部分がある'],
+  ['20 件を超える指摘', Array.from({ length: 21 }, () => found('suggestion')), '下読みの結果に読めない部分がある'],
+  ['要確認の blocker', [found('blocker', { isUnsure: true })], '要確認の指摘がある'],
+] as const) {
+  test(`autoReply: ${name}なら送らず、行と詳細に保留と理由が出る`, async ($, on) => {
+    const { clock, calls } = reviewersAtWork(on, 1, [KEY], [], AUTO)
+    await begin($, clock)
+    await endPreRead($, clock, findings)
+
+    expect(calls.argv.filter(isPostCall)).toEqual([])
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    expect(await ui.find({ type: 'Text', text: / · 自動送信を保留$/ })).toBeDefined()
+    await ui.press({ key: `row:${KEY}` })
+    await clock.settle()
+    expect((await ui.find({ type: 'Text', text: /^自動送信を保留: / }))?.text).toBe(`自動送信を保留: ${reason}`)
+    await ui.unmount()
+  })
+}
+
+test('autoReply: diff を一部しか渡していない PR は、指摘なしでも承認しない', async ($, on) => {
+  const { clock, calls, store } = reviewersAtWork(on, 1, [KEY], [], AUTO)
+  // As `prepareReview` marks a review whose diff was cut.
+  const { reviews } = store.get('inbox') as { reviews: Review[] }
+  store.set('inbox', { reviews: reviews.map(one => ({ ...one, isPartial: true })) })
+  await begin($, clock)
+  await endPreRead($, clock, [])
+
+  expect(calls.argv.filter(isPostCall)).toEqual([])
+})
+
+test('autoReply: 前回のレビューを読めていない PR は、指摘なしでも承認しない', async ($, on) => {
+  const { clock, calls, github } = reviewersAtWork(on, 1, [KEY], [], AUTO)
+  github.isHistoryDown = true
+  await begin($, clock)
+  await endPreRead($, clock, [])
+
+  expect(calls.argv.filter(isPostCall)).toEqual([])
+})
+
+test('autoReply: 下読みのあとに commit が積まれていたら送らず、失敗の理由が出る', async ($, on) => {
+  const { clock, calls, github } = reviewersAtWork(on, 1, [KEY], [], AUTO)
+  await begin($, clock)
+  github.head = 'b'.repeat(40)
+  await endPreRead($, clock, [])
+
+  expect(calls.argv.filter(isPostCall)).toEqual([])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /^指摘なし · 自動送信に失敗$/ })).toBeDefined()
+  await ui.press({ key: `row:${KEY}` })
+  await clock.settle()
+  expect((await ui.find({ type: 'Text', text: /^自動で送れませんでした: / }))?.text).toContain('自動で送れませんでした: PR が更新されています')
+  await ui.unmount()
+})
+
+test('autoReply: 送信に失敗した PR は一覧に残り、自動では送り直さず、手動で送れる', async ($, on) => {
+  const { clock, calls, github, surface } = reviewersAtWork(on, 1, [KEY], [], AUTO)
+  await begin($, clock)
+  github.isRefusingReviews = true
+  await endPreRead($, clock, [found('recommended')])
+  await clock.advance(2 * HOUR)
+  expect(posts(calls.argv)).toBe(1)
+  expect(surface.toasts.filter(text => text.startsWith('自動返信'))).toEqual([])
+
+  github.isRefusingReviews = false
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await sendFrom(ui, clock, 'comment')
+  expect(posts(calls.argv)).toBe(2)
+  // By hand, a comment review says neither that it is automatic nor the approval's words.
+  expect(payloadOf(calls.written)?.body).toBe('[recommended] 直すのはどうでしょうか')
+  expect(await ui.find({ key: `row:${KEY}` })).toBe(undefined)
+  await ui.unmount()
+})
+
+test('autoReply: 送信中はその PR の操作だけが止まり、ほかの PR は操作できる', async ($, on) => {
+  const other = review({ key: 'acme/widgets#13', findings: [finding({ severity: 'recommended' })] })
+  const { clock, calls, github } = reviewersAtWork(on, 1, [KEY], [other], AUTO)
+  await begin($, clock)
+  let release = () => {}
+  github.postHold = new Promise<void>(resolve => (release = resolve))
+  await endPreRead($, clock, [found('recommended')])
+  expect(posts(calls.argv)).toBe(1)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: `row:${KEY}` })
+  await clock.settle()
+  expect(await ui.find({ type: 'Text', text: /^自動で送信しています…$/ })).toBeDefined()
+  expect(await ui.find({ key: 'comment' })).toBe(undefined)
+  expect(await ui.find({ key: 'approve' })).toBe(undefined)
+  expect(await ui.find({ key: 'adopt-all' })).toBe(undefined)
+
+  await ui.press({ key: 'back-to-list' })
+  await clock.settle()
+  await ui.press({ key: 'row:acme/widgets#13' })
+  await clock.settle()
+  await ui.press({ key: 'adopt-all' })
+  await clock.settle()
+  expect(await ui.find({ key: 'comment' })).toBe(undefined)
+  await ui.press({ key: 'adopt-all' })
+  await clock.settle()
+  await ui.press({ key: 'comment' })
+  await clock.settle()
+  expect(await ui.find({ key: 'send' })).toBeDefined()
+
+  release()
+  await clock.settle()
+  // The one that went leaves the list; the confirm of the other stays up.
+  expect(await ui.find({ key: 'send' })).toBeDefined()
+  expect(posts(calls.argv)).toBe(1)
+  expect(posts(calls.argv, 13)).toBe(0)
+  await ui.unmount()
+})
+
+test('autoReply: 2 件の送信が重なっても、どちらも 1 回ずつ送られる', async ($, on) => {
+  const { clock, calls, github, surface } = reviewersAtWork(on, 1, [KEY, 'acme/widgets#13'], [], AUTO)
+  await begin($, clock)
+  let release = () => {}
+  github.postHold = new Promise<void>(resolve => (release = resolve))
+  await endPreRead($, clock, [])
+  await endPreRead($, clock, [found('blocker')], 13)
+  release()
+  await clock.settle()
+
+  expect([posts(calls.argv, 12), posts(calls.argv, 13)]).toEqual([1, 1])
+  expect(payloadOf(calls.written, 12)?.event).toBe('APPROVE')
+  expect(payloadOf(calls.written, 13)?.event).toBe('REQUEST_CHANGES')
+  expect(surface.toasts.filter(text => text.startsWith('自動返信'))).toHaveLength(2)
+})
+
+test('blocker のある PR は Request changes で送れて、blocker を外すとボタンが消える', async ($, on) => {
+  const { clock, calls } = world(on, [review()])
+  await begin($, clock)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: `row:${KEY}` })
+  await clock.settle()
+  expect((await ui.find({ key: 'request-changes' }))?.props.label).toBe('Request changes で送る (1)')
+
+  await ui.press({ key: 'adopt-all' })
+  await clock.settle()
+  expect(await ui.find({ key: 'request-changes' })).toBe(undefined)
+  await ui.press({ key: 'adopt-all' })
+  await clock.settle()
+
+  await ui.press({ key: 'request-changes' })
+  await clock.settle()
+  expect(await ui.find({ type: 'Text', text: /に Request changes として送ります。/ })).toBeDefined()
+  await ui.press({ key: 'send' })
+  await clock.settle()
+  expect(posts(calls.argv)).toBe(1)
+  expect(payloadOf(calls.written)).toMatchObject({ event: 'REQUEST_CHANGES', body: 'インラインコメントを参照してください。' })
+  expect(await ui.find({ key: `row:${KEY}` })).toBe(undefined)
+  await ui.unmount()
 })

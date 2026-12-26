@@ -4,6 +4,7 @@ import type { History, PastThread, Review } from '../types'
 import { actionsOf } from './posting'
 import {
   acceptReviewerOutput,
+  autoReplyLabel,
   acceptedCopyOf,
   applyFetchResult,
   bandText,
@@ -1797,4 +1798,67 @@ test('受理済みの写しは、差分の下読みが続いた回数を mod の
 
   expect(JSON.parse(acceptedCopyOf(accepted, json, 2) as string).incrementalRuns).toBe(2)
   expect(JSON.parse(acceptedCopyOf(accepted, json) as string).incrementalRuns).toBe(0)
+})
+
+// ---- the automatic reply ----
+
+test('autoReply は true のときだけ有効で、真偽値以外は警告して無効になる', async () => {
+  const config = (over: object) => parseConfig(JSON.stringify({ sources: ['acme'], ...over }), '/Users/me')
+
+  expect(config({}).autoReply).toBe(false)
+  expect(config({}).warnings).toEqual([])
+  expect(config({ autoReply: true }).autoReply).toBe(true)
+  expect(config({ autoReply: true }).warnings).toEqual([])
+  expect(config({ autoReply: false }).warnings).toEqual([])
+  for (const bad of ['true', 1, null, {}]) {
+    expect(config({ autoReply: bad }).autoReply).toBe(false)
+    expect(config({ autoReply: bad }).warnings).toEqual(['autoReply が true か false でない'])
+  }
+})
+
+test('指摘を 1 件でも取りこぼした結果と、diff を一部しか渡していない結果には isPartial が付く', async () => {
+  const accept = (findings: unknown, over: Partial<Review> = {}) => {
+    const json = { key: KEY, headSha: SHA_A, findings }
+    const accepted = acceptReviewerOutput(review({ status: 'reviewing', agentId: 'r1', ...over }), { agentId: 'r1', json }, new Date('2026-11-09T01:05:00.000Z'))
+    if (accepted.kind !== 'accept') throw new Error('expected the result to be accepted')
+
+    return accepted.review.isPartial
+  }
+  const good = { severity: 'suggestion', reason: '名前が長い' }
+
+  expect(accept([])).toBe(undefined)
+  expect(accept([good])).toBe(undefined)
+  expect(accept(Array.from({ length: 20 }, () => good))).toBe(undefined)
+
+  expect(accept(undefined)).toBe(true)
+  expect(accept('なし')).toBe(true)
+  expect(accept([good, { severity: 'critical', reason: '知らない重さ' }])).toBe(true)
+  expect(accept(Array.from({ length: 21 }, () => good))).toBe(true)
+  expect(accept([], { isPartial: true })).toBe(true)
+})
+
+test('前回のレビューを一度も読めていない PR には印が付き、読めたら消える', async () => {
+  const [unread] = withHistories([review()], new Map([[KEY, undefined]]))
+  expect(unread?.isHistoryUnread).toBe(true)
+
+  const [read] = withHistories([unread as Review], new Map([[KEY, null]]))
+  expect(read).not.toHaveProperty('isHistoryUnread')
+})
+
+test('Request changes の送信済みの記録を読めて、行にもそう出る', async () => {
+  const sent = { postedAt: '2026-11-09T01:42:00.000Z', postedEvent: 'REQUEST_CHANGES' as const }
+
+  expect(toPosted({ ...sent, isAuto: true })).toMatchObject(sent)
+  expect(toPosted({ ...sent, postedEvent: 'DISMISS' })).toBe(undefined)
+  expect(rowLabel(review(sent), JST)).toBe('Request changes 済み 10:42')
+})
+
+test('自動送信の保留と失敗は、まだ送れる PR の行にだけ出る', async () => {
+  const held = { autoReply: { kind: 'held' as const, reason: '要確認の指摘がある' } }
+
+  expect(autoReplyLabel(review(held))).toBe('自動送信を保留')
+  expect(autoReplyLabel(review({ autoReply: { kind: 'failed', reason: 'HTTP 422' } }))).toBe('自動送信に失敗')
+  expect(autoReplyLabel(review())).toBe(undefined)
+  expect(autoReplyLabel(review({ ...held, status: 'queued' }))).toBe(undefined)
+  expect(autoReplyLabel(review({ ...held, postedAt: '2026-11-09T01:42:00.000Z', postedEvent: 'APPROVE' }))).toBe(undefined)
 })

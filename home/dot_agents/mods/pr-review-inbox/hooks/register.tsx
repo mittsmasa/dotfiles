@@ -1,13 +1,14 @@
 import { atom, read } from 'claude-code'
 import type { EngineInterface, Register, RenderSurface } from 'claude-code'
 
-import type { Finding, Inbox, PastThread, Review, ReviewPayload } from '../types'
+import type { Finding, Inbox, PastThread, Review, ReviewEvent, ReviewPayload } from '../types'
 import { DIFF_PAGE_ROWS, pageCountOf, rowsOf, safeText, shownRows } from './diff'
 import type { DiffRow } from './diff'
 import { DEFAULT_APPROVE_COMMENT, actionsOf } from './posting'
 import {
   DEEP_DIVE_START_LABEL,
   SEVERITY_TONE,
+  autoReplyLabel,
   bandText,
   bandTone,
   clockText,
@@ -83,6 +84,11 @@ const LINE_NUMBER_WIDTH = 6
 const TINT = { add: '#2ea04326', remove: '#f8514926' } as const
 // A label's chip: a thin blue wash, as the diff's tint, so either theme's text reads through.
 const LABEL_TINT = '#388bfd33'
+const EVENT_NAME: Readonly<Record<ReviewEvent, string>> = {
+  APPROVE: '承認',
+  COMMENT: 'コメント',
+  REQUEST_CHANGES: ' Request changes ',
+}
 const SEVERITIES = ['blocker', 'recommended', 'suggestion'] as const
 // A text cut to a few lines' worth, with the mark of what was left out.
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text)
@@ -216,6 +222,8 @@ export const register: Register = (on, options) => {
     const mode = selected ? state.mode : undefined
     // The request being confirmed or sent, if any: the detail stays as it is around it.
     const pending = mode?.kind === 'confirm' || mode?.kind === 'sending' ? mode : undefined
+    // The automatic reply is on its way: this review is read, not changed or sent, until it ends.
+    const isAutoSending = (review: Review) => (state.autoSending ?? []).includes(review.key)
     const isOpen = isDue(new Date(await $.clock.now()), offset, ready.schedule)
 
     // The left edge of a block: one cell wide, as tall as what stands beside it.
@@ -255,7 +263,7 @@ export const register: Register = (on, options) => {
         >
           <Text weight="medium">送信の確認</Text>
           <Text>
-            <Text mono>{name.number}</Text> {name.repo} に{payload.event === 'APPROVE' ? '承認' : 'コメント'}
+            <Text mono>{name.number}</Text> {name.repo} に{EVENT_NAME[payload.event]}
             {merge ? 'として送り、続けてマージ（マージコミット）します。' : 'として送ります。'}
           </Text>
           <Text size="caption" dimColor>
@@ -419,7 +427,7 @@ export const register: Register = (on, options) => {
     const diffScreen = (review: Review, view: NonNullable<Inbox['diffView']>) => {
       const isSendable = review.status === 'done' && review.postedAt === undefined
       // Lines take a comment only while the detail's findings could be changed too.
-      const canComment = isSendable && pending === undefined
+      const canComment = isSendable && pending === undefined && !isAutoSending(review)
       const open = view.open
       const showsWhitespace = view.showsWhitespace === true
       // Folded by default: a line that only moved its indent reads as unchanged.
@@ -685,10 +693,11 @@ export const register: Register = (on, options) => {
     }
 
     const detail = (review: Review) => {
-      const actions = actionsOf(review, state.withDiff.includes(review.key), ready.mergeLabel)
+      const isReplying = isAutoSending(review)
+      const actions = isReplying ? [] : actionsOf(review, state.withDiff.includes(review.key), ready.mergeLabel)
       const isSendable = review.status === 'done' && review.postedAt === undefined
       // A pending request shows what was built: its findings are not changed under it.
-      const isEditable = isSendable && pending === undefined
+      const isEditable = isSendable && pending === undefined && !isReplying
       const adopted = review.findings.filter(one => one.isAdopted).length
       const total = review.findings.length
       const skipped = review.status === 'done' ? review.skipped : []
@@ -737,6 +746,21 @@ export const register: Register = (on, options) => {
                 {verdict}
               </Text>
             </Box>
+            {isReplying && (
+              <Text key="auto-sending" dimColor>
+                自動で送信しています…
+              </Text>
+            )}
+            {!isReplying && isSendable && review.autoReply?.kind === 'held' && (
+              <Text key="auto-held" dimColor>
+                自動送信を保留: {review.autoReply.reason}
+              </Text>
+            )}
+            {!isReplying && isSendable && review.autoReply?.kind === 'failed' && (
+              <Text key="auto-failed" color="error">
+                自動で送れませんでした: {review.autoReply.reason}
+              </Text>
+            )}
             {review.mergeError !== undefined && (
               <Text key="merge-error" color="error">
                 承認は送りました。マージできませんでした: {review.mergeError}
@@ -877,6 +901,14 @@ export const register: Register = (on, options) => {
           )}
           {pending === undefined && (
             <Box flexDirection="row" gap="md" marginTop="sm" alignItems="center" flexWrap="wrap">
+              {actions.includes('request-changes') && (
+                <Button
+                  key="request-changes"
+                  variant="secondary"
+                  label={`Request changes で送る (${adopted})`}
+                  onPress={() => void openConfirm($, ready, review.key, 'REQUEST_CHANGES')}
+                />
+              )}
               {actions.includes('comment') && (
                 <Button
                   key="comment"
@@ -924,7 +956,7 @@ export const register: Register = (on, options) => {
               <Text size="caption" color={tone}>
                 {/* A pull request I reviewed before comes back for another look. */}
                 {review.history && review.postedAt === undefined ? '再レビュー · ' : ''}
-                {rowLabel(review, offset)}
+                {[rowLabel(review, offset), autoReplyLabel(review)].filter(Boolean).join(' · ')}
               </Text>
             </Box>
             <Text wrap="truncate-end">{review.title}</Text>

@@ -2,7 +2,7 @@
 // what the request holds. The sending itself is in run.ts.
 import type { Finding, Review, ReviewEvent, ReviewPayload } from '../types'
 import { pathOfRow } from './diff'
-import { labelsOf, parseKey, severityTag } from './reviews'
+import { isThreadSettled, labelsOf, parseKey, severityTag } from './reviews'
 
 // ---- adopting, editing, adding ----
 
@@ -189,16 +189,16 @@ export function buildReviewPayload(
   review: Review,
   diffLines: Readonly<Record<string, readonly number[]>>,
   event: ReviewEvent,
-  /** The person's own words on an approval, ahead of the findings; a comment review takes none. */
+  /** What the body opens with, ahead of the findings; whether an event takes one is the caller's to say. */
   comment?: string,
   /** The left-side lines of the diff; left out, a finding on a removed line goes into the body. */
   leftLines: Lines = {},
 ): ReviewPayload {
   const { inline, inBody } = splitForReview(review, diffLines, leftLines)
-  const lead = event === 'APPROVE' ? (comment ?? '').trim() : ''
+  const lead = (comment ?? '').trim()
   const text = [...(lead === '' ? [] : [lead]), ...inBody.map(bodyLine)].join('\n\n')
-  // The API wants a body with COMMENT; an approval may go without one.
-  const body = text !== '' ? text : event === 'COMMENT' ? INLINE_ONLY_BODY : undefined
+  // The API wants a body with COMMENT and REQUEST_CHANGES; an approval may go without one.
+  const body = text !== '' ? text : event === 'APPROVE' ? undefined : INLINE_ONLY_BODY
 
   return {
     commit_id: review.headSha,
@@ -222,12 +222,17 @@ export function canComment(review: Review): boolean {
   return isSendable(review) && review.findings.some(finding => finding.isAdopted)
 }
 
+const hasBlocker = (review: Review) =>
+  review.findings.some(finding => finding.isAdopted && finding.severity === 'blocker')
+
 /** Never while a blocker is still adopted: take it out first, deliberately. */
 export function canApprove(review: Review): boolean {
-  return (
-    isSendable(review) &&
-    !review.findings.some(finding => finding.isAdopted && finding.severity === 'blocker')
-  )
+  return isSendable(review) && !hasBlocker(review)
+}
+
+/** Only with a blocker still adopted: nothing lighter holds a pull request back. */
+export function canRequestChanges(review: Review): boolean {
+  return isSendable(review) && hasBlocker(review)
 }
 
 /**
@@ -238,7 +243,31 @@ export function canMerge(review: Review, mergeLabel: string | undefined): boolea
   return mergeLabel !== undefined && canApprove(review) && (review.labels ?? []).includes(mergeLabel)
 }
 
-export type Action = 'comment' | 'approve' | 'merge' | 'rereview' | 'posted' | 'approved'
+// ---- the automatic reply ----
+
+/** What an automatic reply's body opens with, so its reader knows no person wrote it. */
+export const AUTO_REPLY_LEAD = 'AI自動レビュー'
+
+/**
+ * The review an ended pre-read is answered with, by its heaviest finding, or
+ * why a person has to look first. Held back wherever the findings may not be
+ * the whole of it: from an incomplete result, no findings is no approval.
+ */
+export function autoReplyOf(review: Review): { event: ReviewEvent } | { held: string } {
+  if (review.isPartial) return { held: '下読みの結果に読めない部分がある' }
+  if (review.findings.some(finding => finding.isUnsure)) return { held: '要確認の指摘がある' }
+  if (review.isHistoryUnread) return { held: '前回のレビューを読めていない' }
+  const { threads = [], more = 0 } = review.history ?? {}
+  const followupOf = (id: string) => review.followups?.find(followup => followup.id === id)
+  if (more > 0 || threads.some(thread => !isThreadSettled(thread, followupOf(thread.id)))) {
+    return { held: '前回の指摘が残っている' }
+  }
+  if (hasBlocker(review)) return { event: 'REQUEST_CHANGES' }
+
+  return { event: review.findings.some(finding => finding.severity === 'recommended') ? 'COMMENT' : 'APPROVE' }
+}
+
+export type Action = 'request-changes' | 'comment' | 'approve' | 'merge' | 'rereview' | 'posted' | 'approved'
 
 /** The send controls a review's detail shows, in order. */
 export function actionsOf(review: Review, hasDiff: boolean, mergeLabel?: string): Action[] {
@@ -248,6 +277,7 @@ export function actionsOf(review: Review, hasDiff: boolean, mergeLabel?: string)
   if (!hasDiff) return ['rereview']
 
   return [
+    ...(canRequestChanges(review) ? ['request-changes' as const] : []),
     ...(canComment(review) ? ['comment' as const] : []),
     ...(canApprove(review) ? ['approve' as const] : []),
     ...(canMerge(review, mergeLabel) ? ['merge' as const] : []),

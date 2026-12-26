@@ -1,13 +1,15 @@
 import { expect, test } from 'claude-code/testing'
 
-import type { Finding, Review } from '../types'
+import type { Finding, PastThread, Review } from '../types'
 import {
   actionsOf,
   addHumanComment,
+  autoReplyOf,
   buildReviewPayload,
   canApprove,
   canComment,
   canMerge,
+  canRequestChanges,
   editComment,
   headArgs,
   headLabelsOf,
@@ -138,8 +140,13 @@ test("an approval's comment leads the findings that go in the body", async () =>
   )
 })
 
-test('a comment review does not take the approval comment', async () => {
-  expect(buildReviewPayload(review(), LINES, 'COMMENT', 'LGTM!').body).toBe('インラインコメントを参照してください。')
+test('any review opens with the words it is given, ahead of the findings that go in the body', async () => {
+  const off = review({ findings: [finding({ line: 99, comment: '行が diff の外' })] })
+
+  for (const event of ['COMMENT', 'APPROVE', 'REQUEST_CHANGES'] as const) {
+    expect(buildReviewPayload(review(), LINES, event, 'AI自動レビュー').body).toBe('AI自動レビュー')
+    expect(buildReviewPayload(off, LINES, event, 'AI自動レビュー').body).toBe('AI自動レビュー\n\n[recommended] src/a.ts:99 行が diff の外')
+  }
 })
 
 test('a comment in the body starts with its severity tag, then its place', async () => {
@@ -282,7 +289,11 @@ test('the event sent is the one asked for', async () => {
   expect(buildReviewPayload(review(), LINES, 'APPROVE').event).toBe('APPROVE')
 })
 
-test('a comment review always has a body; an approval with nothing to say has none', async () => {
+test('a comment review and a request for changes always have a body; an approval with nothing to say has none', async () => {
+  expect(buildReviewPayload(review(), LINES, 'REQUEST_CHANGES')).toMatchObject({
+    event: 'REQUEST_CHANGES',
+    body: 'インラインコメントを参照してください。',
+  })
   expect(buildReviewPayload(review(), LINES, 'COMMENT').body).toBe('インラインコメントを参照してください。')
   expect('body' in buildReviewPayload(review(), LINES, 'APPROVE')).toBe(false)
   expect('body' in buildReviewPayload(review({ findings: [] }), LINES, 'APPROVE')).toBe(false)
@@ -298,6 +309,14 @@ test('approving is offered only with no blocker still adopted', async () => {
   expect(canApprove(review({ postedAt: '2026-11-09T01:00:00.000Z', postedEvent: 'COMMENT' }))).toBe(false)
 })
 
+test('changes are requested only with a blocker still adopted', async () => {
+  const blocked = review({ findings: [finding({ severity: 'blocker' })] })
+  expect(canRequestChanges(blocked)).toBe(true)
+  expect(canRequestChanges(toggleAdopted(blocked, 'f1'))).toBe(false)
+  expect(canRequestChanges(review())).toBe(false)
+  expect(canRequestChanges({ ...blocked, postedAt: '2026-11-09T01:00:00.000Z', postedEvent: 'COMMENT' })).toBe(false)
+})
+
 test('a comment review is offered only with something adopted', async () => {
   expect(canComment(review())).toBe(true)
   expect(canComment(toggleAdopted(review(), 'f1'))).toBe(false)
@@ -307,7 +326,7 @@ test('a comment review is offered only with something adopted', async () => {
 
 test('the send controls follow what the review can still do', async () => {
   expect(actionsOf(review(), true)).toEqual(['comment', 'approve'])
-  expect(actionsOf(review({ findings: [finding({ severity: 'blocker' })] }), true)).toEqual(['comment'])
+  expect(actionsOf(review({ findings: [finding({ severity: 'blocker' })] }), true)).toEqual(['request-changes', 'comment'])
   // Nothing adopted: nothing to comment, but an approval can still go.
   expect(actionsOf(review({ findings: [] }), true)).toEqual(['approve'])
   expect(actionsOf(review(), false)).toEqual(['rereview'])
@@ -356,4 +375,62 @@ test('the labels gh pr view reports are read by name', async () => {
   expect(headLabelsOf(JSON.stringify({ headRefOid: SHA, labels: [{ name: 'a' }, { name: 'b' }] }))).toEqual(['a', 'b'])
   expect(headLabelsOf(JSON.stringify({ headRefOid: SHA }))).toEqual([])
   expect(headLabelsOf('{')).toEqual([])
+})
+
+// ---- the automatic reply ----
+
+const thread = (over: Partial<PastThread> = {}): PastThread => ({
+  id: 't1',
+  path: 'src/a.ts',
+  isResolved: false,
+  isOutdated: false,
+  comment: '前の指摘',
+  replies: [],
+  ...over,
+})
+const history = (threads: PastThread[], more?: number): Pick<Review, 'history'> => ({
+  history: {
+    count: 1,
+    lastReviewedAt: '2026-11-08T01:00:00.000Z',
+    lastState: 'COMMENTED',
+    threads,
+    ...(more === undefined ? {} : { more }),
+  },
+})
+
+test('自動返信は、一番重い指摘で送り方が決まる', async () => {
+  const of = (...severities: Finding['severity'][]) =>
+    autoReplyOf(review({ findings: severities.map((severity, index) => finding({ id: `f${index}`, severity })) }))
+
+  expect(of()).toEqual({ event: 'APPROVE' })
+  expect(of('suggestion')).toEqual({ event: 'APPROVE' })
+  expect(of('suggestion', 'recommended')).toEqual({ event: 'COMMENT' })
+  expect(of('suggestion', 'blocker', 'recommended')).toEqual({ event: 'REQUEST_CHANGES' })
+})
+
+test('要確認の指摘があれば、重さにかかわらず自動返信を保留する', async () => {
+  for (const severity of ['suggestion', 'recommended', 'blocker'] as const) {
+    expect(autoReplyOf(review({ findings: [finding({ severity, isUnsure: true })] }))).toEqual({ held: '要確認の指摘がある' })
+  }
+})
+
+test('前回の指摘が片付いたとわからない限り、自動返信を保留する', async () => {
+  const held = { held: '前回の指摘が残っている' }
+  const clean = (over: Partial<Review>) => autoReplyOf(review({ findings: [], ...over }))
+
+  // No view from the pre-read, or any view but 対応済み.
+  expect(clean(history([thread()]))).toEqual(held)
+  expect(clean({ ...history([thread()]), followups: [{ id: 't1', state: 'open', note: '' }] })).toEqual(held)
+  expect(clean({ ...history([thread()]), followups: [{ id: 't1', state: 'unclear', note: '' }] })).toEqual(held)
+  // Threads beyond the ones held: nobody looked at them.
+  expect(clean(history([thread({ isResolved: true })], 1))).toEqual(held)
+
+  expect(clean({ ...history([thread()]), followups: [{ id: 't1', state: 'addressed', note: '' }] })).toEqual({ event: 'APPROVE' })
+  expect(clean(history([thread({ isResolved: true })]))).toEqual({ event: 'APPROVE' })
+  expect(clean(history([]))).toEqual({ event: 'APPROVE' })
+})
+
+test('下読みの結果か前回のレビューを読み切れていなければ、自動返信を保留する', async () => {
+  expect(autoReplyOf(review({ findings: [], isPartial: true }))).toEqual({ held: '下読みの結果に読めない部分がある' })
+  expect(autoReplyOf(review({ findings: [], isHistoryUnread: true }))).toEqual({ held: '前回のレビューを読めていない' })
 })

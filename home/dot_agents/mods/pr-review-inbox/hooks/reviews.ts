@@ -96,6 +96,8 @@ export type RepoConfig = {
   schedule: Schedule
   /** The label that puts 承認してマージ on a pull request; none, no such button. */
   mergeLabel?: string
+  /** Whether an ended pre-read is answered on GitHub without a press. */
+  autoReply: boolean
   /** What in the file was dropped, for the pane to show. */
   warnings: string[]
 }
@@ -126,6 +128,7 @@ export function parseConfig(text: string | undefined, home: string): RepoConfig 
     sources: [],
     profile: parseProfile(undefined, home).profile,
     schedule: DEFAULT_SCHEDULE,
+    autoReply: false,
     warnings: [],
   }
   const raw = text === undefined ? undefined : parseJson(text)
@@ -148,6 +151,7 @@ export function parseConfig(text: string | undefined, home: string): RepoConfig 
   const { schedule, warnings: scheduleWarnings } = parseSchedule(raw.schedule)
   const mergeLabel = typeof raw.mergeLabel === 'string' && raw.mergeLabel.trim() !== '' ? raw.mergeLabel.trim() : undefined
   if (raw.mergeLabel !== undefined && mergeLabel === undefined) warnings.push('mergeLabel が空でない文字列でない')
+  if (raw.autoReply !== undefined && typeof raw.autoReply !== 'boolean') warnings.push('autoReply が true か false でない')
   const criteria = Object.fromEntries(
     Object.entries(isRecord(raw.criteria) ? raw.criteria : {}).flatMap(([name, entry]) => {
       if (!isRecord(entry) || typeof entry.path !== 'string' || !entry.path) return []
@@ -165,6 +169,8 @@ export function parseConfig(text: string | undefined, home: string): RepoConfig 
     profile,
     schedule,
     ...(mergeLabel ? { mergeLabel } : {}),
+    // Only a literal true sends anything: whatever else is written sends nothing.
+    autoReply: raw.autoReply === true,
     warnings: [...warnings, ...profileWarnings, ...scheduleWarnings],
   }
 }
@@ -405,7 +411,8 @@ export function historyOf(stdout: string): History | null | undefined {
 /**
  * The reviews with what a fetch read of my earlier reviews: a history where
  * there is one, none where I have not reviewed, and what was held before, in
- * `reviews` or in `before`, where the answer could not be read.
+ * `reviews` or in `before`, where the answer could not be read. With nothing
+ * held either, the review says so: it is not known to be a first review.
  */
 export function withHistories(
   reviews: readonly Review[],
@@ -414,10 +421,12 @@ export function withHistories(
 ): Review[] {
   return reviews.map(review => {
     const read = histories.get(review.key)
-    const { history: held, ...rest } = review
+    const { history: held, isHistoryUnread: _, ...rest } = review
     const history = read === undefined ? (held ?? before.find(one => one.key === review.key)?.history) : read
 
-    return history ? { ...rest, history } : rest
+    if (history) return { ...rest, history }
+
+    return read === undefined ? { ...rest, isHistoryUnread: true as const } : rest
   })
 }
 
@@ -909,8 +918,10 @@ function toFollowups(raw: unknown, threads: readonly PastThread[]): Followup[] {
 
 /** The review once a result is taken: findings checked and capped, all adopted. */
 function withResult(review: Review, json: Record<string, unknown>, now: Date): Review {
-  const raw = Array.isArray(json.findings) ? json.findings.slice(0, MAX_FINDINGS) : []
-  const findings = raw.flatMap((one, index) => toFinding(one, index) ?? [])
+  const answered = Array.isArray(json.findings) ? json.findings : undefined
+  const findings = (answered ?? []).slice(0, MAX_FINDINGS).flatMap((one, index) => toFinding(one, index) ?? [])
+  // Every finding written must be among those kept: one dropped or cut may be the heaviest.
+  const isPartial = review.isPartial === true || answered === undefined || findings.length < answered.length
   const followups = toFollowups(json.followups, review.history?.threads ?? [])
 
   return {
@@ -925,6 +936,8 @@ function withResult(review: Review, json: Record<string, unknown>, now: Date): R
     humanReview: texts(json.humanReview, 200),
     checked: texts(json.checked, 200),
     skipped: [...review.skipped, ...texts(json.skipped, 200)],
+    isPartial: isPartial ? true : undefined,
+    autoReply: undefined,
     reviewedAt: now.toISOString(),
   }
 }
@@ -932,15 +945,18 @@ function withResult(review: Review, json: Record<string, unknown>, now: Date): R
 /** What a sent review leaves beside its result, so a reused result stays sent. */
 export type Posted = { postedAt: string; postedUrl?: string; postedEvent: ReviewEvent; mergeError?: string }
 
+const REVIEW_EVENTS: readonly ReviewEvent[] = ['COMMENT', 'APPROVE', 'REQUEST_CHANGES']
+
 export function toPosted(raw: unknown): Posted | undefined {
   if (!isRecord(raw) || typeof raw.postedAt !== 'string') return undefined
-  if (raw.postedEvent !== 'COMMENT' && raw.postedEvent !== 'APPROVE') return undefined
+  const postedEvent = REVIEW_EVENTS.find(event => event === raw.postedEvent)
+  if (!postedEvent) return undefined
 
   return {
     postedAt: raw.postedAt,
     postedUrl: typeof raw.postedUrl === 'string' && raw.postedUrl.startsWith('https://github.com/') ? raw.postedUrl : undefined,
-    postedEvent: raw.postedEvent,
-    ...(raw.postedEvent === 'APPROVE' && typeof raw.mergeError === 'string' && raw.mergeError !== ''
+    postedEvent,
+    ...(postedEvent === 'APPROVE' && typeof raw.mergeError === 'string' && raw.mergeError !== ''
       ? { mergeError: raw.mergeError }
       : {}),
   }
@@ -1215,9 +1231,22 @@ export function threadsHeading(history: History, followups: readonly Followup[])
   return settled > 0 ? `前回の指摘 · ${total} 件中 ${settled} 件が対応済み` : `前回の指摘 · ${total} 件`
 }
 
+const SENT_LABEL: Readonly<Record<ReviewEvent, string>> = {
+  COMMENT: '送信済み',
+  APPROVE: '承認済み',
+  REQUEST_CHANGES: 'Request changes 済み',
+}
+
+/** That the automatic reply left this one to me; nothing for one sent, or being read again. */
+export function autoReplyLabel(review: Review): string | undefined {
+  if (review.status !== 'done' || review.postedAt !== undefined || review.autoReply === undefined) return undefined
+
+  return review.autoReply.kind === 'held' ? '自動送信を保留' : '自動送信に失敗'
+}
+
 export function rowLabel(review: Review, utcOffsetMinutes: number): string {
   if (review.postedAt === undefined) return statusLabel(review)
-  const sent = review.postedEvent === 'APPROVE' ? '承認済み' : '送信済み'
+  const sent = SENT_LABEL[review.postedEvent ?? 'COMMENT']
   const merge = review.mergeError === undefined ? '' : ' · マージ失敗'
 
   return `${sent} ${clockText(review.postedAt, utcOffsetMinutes)}${merge}`
