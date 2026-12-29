@@ -3,9 +3,13 @@
 # その呼び出しを deny し、skill をロードしてから書き直すよう促す。
 # additionalContext で促すだけでは、最初の文章が skill 無しで書かれたまま通るため deny にしている。
 # 対象: gh pr|issue の本文（--body / --body-file）と、.md などのドキュメントや画面の文言（.tsx/.jsx/.html）の Write/Edit。
+# --gh-api を付けると、gh api での PR / Issue への投稿も対象にする。クラウドのスレッドは gh pr を使えず gh api で投稿するため、cloud-kit だけが付ける。
 # 対象外: 作業ファイル（.workflow/、~/.claude/workflow/、一時ディレクトリ）と、.tsx/.jsx のコメント。
 # transcript にロードの痕跡があれば何もしない。deny はセッション中一回まで（フラグファイルで抑止）。
 set -uo pipefail
+
+GH_API=false
+[ "${1:-}" = "--gh-api" ] && GH_API=true
 
 INPUT=$(cat)
 TOOL_NAME=$(printf '%s' "$INPUT" | jq -r '.tool_name // ""')
@@ -30,7 +34,32 @@ strip_comments() {
   printf '%s' "$1" | perl -CS -0777 -pe 's{/\*.*?\*/}{}gs; s{(?<!:)//[^\n]*}{}g'
 }
 
+# gh api で PR / Issue（コメント、レビューを含む）に本文を送るコマンドか
+is_gh_api_post() {
+  # macOS の bash 3.2 でも同じに読まれるよう、正規表現は変数に置く
+  local endpoint="/(pulls|issues)([/?\"'[:space:]]|\$)"
+  local body="(-f|-F|--field|--raw-field)[=[:space:]]*[\"']?[^=\"'[:space:]]*body\\]?=|--input[=[:space:]]"
+  [[ "$1" =~ gh[[:space:]]+api[[:space:]] ]] && [[ "$1" =~ $endpoint ]] && [[ "$1" =~ $body ]]
+}
+
+# コマンドに出てくる文章ファイルのどれかが日本語を含むか。
+# 渡し方が -F body=@x.md、--input x.json、"$(cat x.md)" と多いため、書式ごとに分けず名前で拾う
+names_japanese_file() {
+  local cwd path paths
+  local delimiters="[:space:]\"'=@()<>;|&"
+  cwd=$(printf '%s' "$INPUT" | jq -r '.cwd // ""')
+  paths=$(printf '%s\n' "$1" | tr -s "$delimiters" '\n' | grep -E '\.(md|txt|json)$')
+  while IFS= read -r path; do
+    path="${path/#\~/$HOME}"
+    [[ "$path" == /* ]] || path="$cwd/$path"
+    [ -f "$path" ] && has_japanese "$(cat "$path")" && return 0
+  done <<<"$paths"
+  return 1
+}
+
 deny_once() {
+  # クラウドには transcript が無いので、skill-loaded-marker.sh が残す印も見る
+  [ -f "/tmp/claude-skill-loaded-${SESSION_ID}-concise-japanese-writing" ] && exit 0
   # スラッシュコマンド起動か Skill ツール起動の痕跡があればロード済み。transcript が読めないときは未ロード扱いにする
   if [ -n "$TRANSCRIPT" ] \
      && grep -qE 'command-name>/?([a-z-]+:)?concise-japanese-writing<|"skill": ?"([a-z-]+:)?concise-japanese-writing"' "$TRANSCRIPT" 2>/dev/null; then
@@ -60,6 +89,10 @@ case "$TOOL_NAME" in
         [[ "$BODY" == /* ]] || BODY="$CWD/$BODY"
         [ -f "$BODY" ] && has_japanese "$(cat "$BODY")" && deny_once "PR / Issue の本文"
       fi
+    fi
+    if $GH_API && is_gh_api_post "$CMD"; then
+      has_japanese "$CMD" && deny_once "PR / Issue の本文"
+      names_japanese_file "$CMD" && deny_once "PR / Issue の本文"
     fi
     ;;
   Write|Edit)

@@ -33,6 +33,9 @@ is_test_file() {
 
 is_test_file "$FILE_PATH" || exit 0
 
+# クラウドには transcript が無いので、skill-loaded-marker.sh が残す印も見る
+[ -f "/tmp/claude-skill-loaded-${SESSION_ID}-testable-design" ] && exit 0
+
 # スラッシュコマンド起動（<command-name>/testable-design</command-name>）か Skill ツール起動の痕跡があればロード済み
 # transcript が読めないときは未ロード扱いにする
 if [ -n "$TRANSCRIPT" ] \
