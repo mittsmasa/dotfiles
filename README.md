@@ -63,3 +63,13 @@ git push
 | `chezmoi update` | リモートから最新を取得して適用 |
 | `chezmoi managed` | 管理対象ファイル一覧 |
 | `chezmoi unmanaged` | 未管理ファイル一覧 |
+
+## クラウド用プラグイン（cloud-kit）
+
+Claude のクラウドセッションと Projects のスレッドは `~/.claude` を読まない。
+クラウドでも使う skills と hooks を `plugins/cloud-kit` にまとめ、このリポジトリをマーケットプレイスとして claude.ai に追加して使う。
+
+- 正本は `home/` 側。`plugins/` は生成物なので直接編集しない
+- skill や hook を変えたら `node scripts/build-cloud-plugin.mjs` を流して一緒にコミットする
+- `--check` を付けると、生成物が古くなっていないかだけを確かめる
+- 手元では `~/.claude` の設定が効くので、二重に動かないよう `cloud-kit@synced` を無効にしている

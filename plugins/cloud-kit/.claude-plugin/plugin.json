@@ -1,0 +1,4 @@
+{
+  "name": "cloud-kit",
+  "description": "dotfiles の skills と hooks のうち、クラウドのセッションでも使うもの。scripts/build-cloud-plugin.mjs の生成物"
+}

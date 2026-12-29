@@ -33,7 +33,7 @@ strip_comments() {
 deny_once() {
   # スラッシュコマンド起動か Skill ツール起動の痕跡があればロード済み。transcript が読めないときは未ロード扱いにする
   if [ -n "$TRANSCRIPT" ] \
-     && grep -qE 'command-name>/?concise-japanese-writing<|"skill": ?"concise-japanese-writing"' "$TRANSCRIPT" 2>/dev/null; then
+     && grep -qE 'command-name>/?([a-z-]+:)?concise-japanese-writing<|"skill": ?"([a-z-]+:)?concise-japanese-writing"' "$TRANSCRIPT" 2>/dev/null; then
     exit 0
   fi
   touch "$FLAG"

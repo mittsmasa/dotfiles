@@ -1,0 +1,14 @@
+{
+  "name": "mittsmasa-dotfiles",
+  "description": "mittsmasa の dotfiles から、クラウドのセッションでも使う skills と hooks を配る",
+  "owner": {
+    "name": "mittsmasa"
+  },
+  "plugins": [
+    {
+      "name": "cloud-kit",
+      "source": "./plugins/cloud-kit",
+      "description": "クラウドのセッションでも使う skills と hooks"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+concepts:
+  Item:
+    attributes:
+      id: string
+    shapes:
+      discriminator: kind
+      variants:
+        a:
+          attributes:
+            size: number
+        b:
+          attributes:
+            size: string
