@@ -376,6 +376,14 @@ worktree は下読みが終わっても残り、次のどれかで消えます�
 - reviewer のツールを絞りません。読む対象が自分のコードだからです
 - `/review-inbox` を打った受付セッションでは、mod のガードが subagent を止めるので下読みできません。別のセッションで下読みするか、skip します
 
+## この mod のコードを使う skill
+
+クラウド用の skill `skills/review-request` は、`hooks/` の `reviews.ts`、`posting.ts`、`profile.ts` を直接読み込みます。この 3 つを変えたら、skill のテストも流してください。
+
+```bash
+node --test home/dot_agents/skills/review-request/tools/*.test.ts
+```
+
 ## reviewer が触れるもの
 
 reviewer は Read / Grep / Glob と、結果ファイル 1 つへの Write だけを使えます。読めるのは次の範囲に限られます。
