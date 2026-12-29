@@ -1,4 +1,5 @@
-import ts from "typescript";
+import * as ast from "typescript/ast";
+import * as ts from "typescript/sync";
 import type { Concept, Count, Field, Model, Relation, TypeConcept } from "./model.ts";
 
 export type CheckName = "typecheck" | "count" | "exhaustive" | "combination";
@@ -12,29 +13,36 @@ export type Finding = {
 
 type Ctx = {
   program: ts.Program;
-  checker: ts.TypeChecker;
+  checker: ts.Checker;
   model: Model;
-  named: Map<string, { type: ts.Type; node: ts.Node }>;
+  named: Map<string, { type: ts.Type; node: ast.Node }>;
   findings: Finding[];
 };
 
-const where = (node: ts.Node | undefined): string | undefined => {
+const where = (node: ast.Node | undefined): string | undefined => {
   if (!node) return undefined;
   const file = node.getSourceFile();
   const { line } = file.getLineAndCharacterOfPosition(node.getStart());
   return `${file.fileName}:${line + 1}`;
 };
 
-const add = (ctx: Ctx, check: CheckName, message: string, node?: ts.Node, level: Finding["level"] = "error") => {
+const add = (ctx: Ctx, check: CheckName, message: string, node?: ast.Node, level: Finding["level"] = "error") => {
   ctx.findings.push({ check, level, message, at: where(node) });
 };
 
-const collectNamedTypes = (program: ts.Program, checker: ts.TypeChecker) => {
-  const named = new Map<string, { type: ts.Type; node: ts.Node }>();
-  for (const file of program.getSourceFiles()) {
-    if (file.isDeclarationFile) continue;
+const declarationOf = (symbol: ts.Symbol | undefined) => symbol?.declarations[0]?.resolve();
+
+const sourceFiles = (program: ts.Program) =>
+  program
+    .getSourceFileNames()
+    .filter((name) => !/\.d\.([^./]+\.)?[cm]?ts$/.test(name))
+    .flatMap((name) => program.getSourceFile(name) ?? []);
+
+const collectNamedTypes = (program: ts.Program, checker: ts.Checker) => {
+  const named = new Map<string, { type: ts.Type; node: ast.Node }>();
+  for (const file of sourceFiles(program)) {
     for (const statement of file.statements) {
-      if (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) {
+      if (ast.isTypeAliasDeclaration(statement) || ast.isInterfaceDeclaration(statement)) {
         named.set(statement.name.text, { type: checker.getTypeAtLocation(statement.name), node: statement.name });
       }
     }
@@ -42,52 +50,43 @@ const collectNamedTypes = (program: ts.Program, checker: ts.TypeChecker) => {
   return named;
 };
 
-const members = (type: ts.Type): ts.Type[] => (type.isUnion() ? type.types : [type]);
+const members = (type: ts.Type): readonly ts.Type[] => (type.isUnionType() ? type.getTypes() : [type]);
 
-const stringLiterals = (checker: ts.TypeChecker, type: ts.Type): string[] | undefined => {
+const stringLiterals = (checker: ts.Checker, type: ts.Type): string[] | undefined => {
   const parts = members(checker.getNonNullableType(type));
-  if (!parts.every((t) => t.isStringLiteral())) return undefined;
-  return parts.map((t) => (t as ts.StringLiteralType).value);
+  if (!parts.every((t) => t.isStringLiteralType())) return undefined;
+  return parts.map((t) => t.value);
 };
 
-const propType = (checker: ts.TypeChecker, prop: ts.Symbol) => checker.getTypeOfSymbol(prop);
+const propType = (checker: ts.Checker, prop: ts.Symbol) => checker.getTypeOfSymbol(prop);
 
 const isNullish = (type: ts.Type) =>
   members(type).some((t) => (t.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined)) !== 0);
 
-const arrayElement = (checker: ts.TypeChecker, type: ts.Type): ts.Type | undefined => {
+const arrayElement = (checker: ts.Checker, type: ts.Type): ts.Type | undefined => {
   if (checker.isArrayType(type)) return checker.getTypeArguments(type as ts.TypeReference)[0];
-  if (checker.isTupleType(type)) {
-    const args = checker.getTypeArguments(type as ts.TypeReference);
-    return args.length > 0 ? checker.getUnionType(args) : undefined;
-  }
+  if (type.isTupleType() && type.getTarget().elementFlags.length > 0) return type.getNumberIndexType();
   return undefined;
 };
 
-const isNonEmptyTuple = (checker: ts.TypeChecker, type: ts.Type) => {
-  if (!checker.isTupleType(type)) return false;
-  const target = (type as ts.TypeReference).target as ts.TupleType;
-  return target.minLength >= 1 && target.elementFlags.some((f) => (f & ts.ElementFlags.Rest) !== 0);
+const isNonEmptyTuple = (type: ts.Type) => {
+  if (!type.isTupleType()) return false;
+  const { elementFlags } = type.getTarget();
+  const has = (flag: ts.ElementFlags) => elementFlags.some((f) => (f & flag) !== 0);
+  return has(ts.ElementFlags.Required | ts.ElementFlags.Variadic) && has(ts.ElementFlags.Rest);
 };
 
-const describe = (checker: ts.TypeChecker, type: ts.Type) => checker.typeToString(type);
+const describe = (checker: ts.Checker, type: ts.Type) => checker.typeToString(type);
 
-const primitiveMatches = (checker: ts.TypeChecker, type: ts.Type, name: string) => {
-  const target = {
-    string: checker.getStringType(),
-    number: checker.getNumberType(),
-    boolean: checker.getBooleanType(),
-    datetime: checker.getUnionType([checker.getStringType(), dateType(checker) ?? checker.getStringType()]),
+const primitiveMatches = (checker: ts.Checker, type: ts.Type, name: string) => {
+  const date = name === "datetime" ? checker.resolveName("Date", ts.SymbolFlags.Type) : undefined;
+  const targets = {
+    string: [checker.getStringType()],
+    number: [checker.getNumberType()],
+    boolean: [checker.getBooleanType()],
+    datetime: [checker.getStringType(), ...(date ? [checker.getDeclaredTypeOfSymbol(date)] : [])],
   }[name];
-  return target !== undefined && checker.isTypeAssignableTo(type, target);
-};
-
-let cachedDate: ts.Type | undefined;
-const dateType = (checker: ts.TypeChecker) => {
-  if (cachedDate) return cachedDate;
-  const symbol = checker.resolveName("Date", undefined, ts.SymbolFlags.Type, false);
-  cachedDate = symbol ? checker.getDeclaredTypeOfSymbol(symbol) : undefined;
-  return cachedDate;
+  return targets !== undefined && members(type).every((t) => targets.some((target) => checker.isTypeAssignableTo(t, target)));
 };
 
 const fieldCount = (field: Field): Count => (field.optional ? "0..1" : "1");
@@ -108,7 +107,7 @@ const checkCardinality = (
   elementLabel: string,
 ) => {
   const { checker } = ctx;
-  const node = prop.declarations?.[0];
+  const node = declarationOf(prop);
   const name = `${owner}.${prop.name}`;
   const optional = (prop.flags & ts.SymbolFlags.Optional) !== 0;
   const raw = propType(checker, prop);
@@ -125,13 +124,13 @@ const checkCardinality = (
   }
   if (nullable) return add(ctx, "count", `${name} が省略できる。${expect}なので、空なら空配列で表す`, node);
   if (!element) return add(ctx, "count", `${name} が配列ではない（${describe(checker, type)}）。${expect}`, node);
-  if (count === "1.." && !isNonEmptyTuple(checker, type)) {
+  if (count === "1.." && !isNonEmptyTuple(type)) {
     return add(ctx, "count", `${name} が空配列を許す（${describe(checker, type)}）。${expect}なので [T, ...T[]] で書く`, node);
   }
   if (!matchesElement(element)) add(ctx, "count", `${name} の要素が ${elementLabel} ではない（${describe(checker, element)}）`, node);
 };
 
-const checkFields = (ctx: Ctx, owner: string, type: ts.Type, fields: Field[], at: ts.Node | undefined) => {
+const checkFields = (ctx: Ctx, owner: string, type: ts.Type, fields: Field[], at: ast.Node | undefined) => {
   const { checker } = ctx;
   for (const field of fields) {
     const prop = checker.getPropertyOfType(type, field.name);
@@ -147,11 +146,11 @@ const checkFields = (ctx: Ctx, owner: string, type: ts.Type, fields: Field[], at
     const nested = field.type.fields;
     checkCardinality(ctx, owner, prop, fieldCount(field), () => true, "object");
     const inner = checker.getNonNullableType(propType(checker, prop));
-    checkFields(ctx, `${owner}.${field.name}`, inner, nested, prop.declarations?.[0]);
+    checkFields(ctx, `${owner}.${field.name}`, inner, nested, declarationOf(prop));
   }
 };
 
-const checkRelations = (ctx: Ctx, owner: string, type: ts.Type, relations: Relation[], at: ts.Node | undefined) => {
+const checkRelations = (ctx: Ctx, owner: string, type: ts.Type, relations: Relation[], at: ast.Node | undefined) => {
   const { checker } = ctx;
   for (const rel of relations) {
     const prop = checker.getPropertyOfType(type, rel.name);
@@ -174,10 +173,10 @@ const discriminatorOf = (ctx: Ctx, member: ts.Type, field: string) => {
   return { prop, values: stringLiterals(ctx.checker, propType(ctx.checker, prop)) };
 };
 
-const memberNode = (member: ts.Type, fallback: ts.Node) =>
-  member.getSymbol()?.declarations?.[0] ?? member.aliasSymbol?.declarations?.[0] ?? fallback;
+const memberNode = (member: ts.Type, fallback: ast.Node) =>
+  declarationOf(member.getSymbol()) ?? declarationOf(member.getAliasSymbol()) ?? fallback;
 
-const checkShapedConcept = (ctx: Ctx, concept: Concept, type: ts.Type, node: ts.Node): Matched => {
+const checkShapedConcept = (ctx: Ctx, concept: Concept, type: ts.Type, node: ast.Node): Matched => {
   const shapes = concept.shapes!;
   const { checker } = ctx;
   const byName = new Map(shapes.variants.map((v) => [v.name, v]));
@@ -190,7 +189,7 @@ const checkShapedConcept = (ctx: Ctx, concept: Concept, type: ts.Type, node: ts.
         ctx,
         "count",
         `${concept.name} が形ごとの union になっていない（${shapes.discriminator}: ${values.map((v) => `"${v}"`).join(" | ")} を1つの型で持つ）。これでは形ごとの個数が型に出ない`,
-        prop.declarations?.[0] ?? at,
+        declarationOf(prop) ?? at,
       );
       checkFields(ctx, concept.name, member, concept.attributes, at);
       checkRelations(ctx, concept.name, member, concept.relations, at);
@@ -204,12 +203,12 @@ const checkShapedConcept = (ctx: Ctx, concept: Concept, type: ts.Type, node: ts.
     const name = values[0];
     const variant = byName.get(name);
     if (!variant) {
-      add(ctx, "combination", `${concept.name} の形 "${name}" は YAML に宣言されていない`, prop.declarations?.[0] ?? at);
+      add(ctx, "combination", `${concept.name} の形 "${name}" は YAML に宣言されていない`, declarationOf(prop) ?? at);
       continue;
     }
     found.set(name, member);
     if (variant.status === "planned") {
-      add(ctx, "combination", `${concept.name} の形 "${name}" は planned だが実装された。YAML の status を外す`, prop.declarations?.[0] ?? at, "note");
+      add(ctx, "combination", `${concept.name} の形 "${name}" は planned だが実装された。YAML の status を外す`, declarationOf(prop) ?? at, "note");
     }
     for (const [axis, allowed] of Object.entries(concept.axes)) {
       const axisProp = checker.getPropertyOfType(member, axis);
@@ -221,9 +220,9 @@ const checkShapedConcept = (ctx: Ctx, concept: Concept, type: ts.Type, node: ts.
       const declared = variant.where[axis] ?? allowed;
       for (const value of axisValues) {
         if (!allowed.includes(value)) {
-          add(ctx, "combination", `${concept.name}."${name}" の ${axis}: "${value}" は軸 ${axis} の値 [${allowed.join(", ")}] にない`, axisProp.declarations?.[0]);
+          add(ctx, "combination", `${concept.name}."${name}" の ${axis}: "${value}" は軸 ${axis} の値 [${allowed.join(", ")}] にない`, declarationOf(axisProp));
         } else if (!declared.includes(value)) {
-          add(ctx, "combination", `${concept.name}."${name}" の ${axis}: "${value}" は宣言にない組み合わせ。YAML は ${axis}: [${declared.join(", ")}]`, axisProp.declarations?.[0]);
+          add(ctx, "combination", `${concept.name}."${name}" の ${axis}: "${value}" は宣言にない組み合わせ。YAML は ${axis}: [${declared.join(", ")}]`, declarationOf(axisProp));
         }
       }
     }
@@ -246,7 +245,7 @@ const checkTypeConcept = (ctx: Ctx, tc: TypeConcept, matched: Map<string, Matche
   const prop = ctx.checker.getPropertyOfType(entry.type, tc.shapeField);
   const implemented = matched.get(tc.of)?.implemented ?? new Set<string>();
   if (!prop) return add(ctx, "combination", `${tc.name}.${tc.shapeField} がない。タイプは ${tc.of} の形を指す`, entry.node);
-  const node = prop.declarations?.[0];
+  const node = declarationOf(prop);
   if ((prop.flags & ts.SymbolFlags.Optional) !== 0 || isNullish(propType(ctx.checker, prop))) {
     add(ctx, "count", `${tc.name}.${tc.shapeField} が省略できる。タイプは必ずどれかの形を指す`, node);
   }
@@ -258,35 +257,35 @@ const checkTypeConcept = (ctx: Ctx, tc: TypeConcept, matched: Map<string, Matche
   if (missing.length > 0) add(ctx, "combination", `${tc.name}.${tc.shapeField} が実装済みの形を指せない: ${missing.join(", ")}`, node);
 };
 
-const containsNever = (checker: ts.TypeChecker, root: ts.Node) => {
+const containsNever = (checker: ts.Checker, root: ast.Node) => {
   let hit = false;
-  const visit = (node: ts.Node) => {
+  const visit = (node: ast.Node) => {
     if (hit) return;
-    if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node)) {
+    if (ast.isIdentifier(node) || ast.isPropertyAccessExpression(node)) {
       if ((checker.getTypeAtLocation(node).flags & ts.TypeFlags.Never) !== 0) {
         hit = true;
         return;
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(root);
   return hit;
 };
 
-const callsNeverGuard = (checker: ts.TypeChecker, root: ts.Node) => {
+const callsNeverGuard = (checker: ts.Checker, root: ast.Node) => {
   let hit = false;
-  const visit = (node: ts.Node) => {
+  const visit = (node: ast.Node) => {
     if (hit) return;
-    if (ts.isCallExpression(node)) {
+    if (ast.isCallExpression(node)) {
       const signature = checker.getResolvedSignature(node);
-      const params = signature?.getParameters() ?? [];
+      const params = signature.getParameters();
       if (params.some((p) => (checker.getTypeOfSymbol(p).flags & ts.TypeFlags.Never) !== 0)) {
         hit = true;
         return;
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(root);
   return hit;
@@ -295,10 +294,9 @@ const callsNeverGuard = (checker: ts.TypeChecker, root: ts.Node) => {
 const checkSwitches = (ctx: Ctx, matched: Map<string, Matched>) => {
   const { checker } = ctx;
   const shaped = [...matched.values()];
-  for (const file of ctx.program.getSourceFiles()) {
-    if (file.isDeclarationFile) continue;
-    const visit = (node: ts.Node) => {
-      if (ts.isSwitchStatement(node) && ts.isPropertyAccessExpression(node.expression)) {
+  for (const file of sourceFiles(ctx.program)) {
+    const visit = (node: ast.Node) => {
+      if (ast.isSwitchStatement(node) && ast.isPropertyAccessExpression(node.expression)) {
         const access = node.expression;
         const subject = checker.getNonNullableType(checker.getTypeAtLocation(access.expression));
         const target = shaped.find(({ concept }) => {
@@ -312,9 +310,9 @@ const checkSwitches = (ctx: Ctx, matched: Map<string, Matched>) => {
         if (target) {
           const concept = target.concept.name;
           const handled = new Set<string>();
-          let fallback: ts.DefaultClause | undefined;
+          let fallback: ast.DefaultClause | undefined;
           for (const clause of node.caseBlock.clauses) {
-            if (ts.isDefaultClause(clause)) {
+            if (ast.isDefaultClause(clause)) {
               fallback = clause;
               continue;
             }
@@ -331,32 +329,29 @@ const checkSwitches = (ctx: Ctx, matched: Map<string, Matched>) => {
           }
         }
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(file);
   }
 };
 
-export const runChecks = (model: Model, files: string[]): Finding[] => {
-  const program = ts.createProgram(files, {
-    strict: true,
-    noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.NodeNext,
-    moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    allowImportingTsExtensions: true,
-    skipLibCheck: true,
-  });
-  const checker = program.getTypeChecker();
-  cachedDate = undefined;
+const collectDiagnostics = (program: ts.Program) =>
+  ts.sortAndDeduplicateDiagnostics([
+    ...program.getProgramDiagnostics(),
+    ...program.getSyntacticDiagnostics(),
+    ...program.getGlobalDiagnostics(),
+    ...program.getSemanticDiagnostics(),
+  ]);
+
+const checkProgram = (model: Model, program: ts.Program): Finding[] => {
+  const { checker } = program.getProject();
   const ctx: Ctx = { program, checker, model, named: collectNamedTypes(program, checker), findings: [] };
-  for (const diagnostic of ts.getPreEmitDiagnostics(program)) {
-    const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n").split("\n")[0];
+  for (const diagnostic of collectDiagnostics(program)) {
     const at =
-      diagnostic.file && diagnostic.start !== undefined
-        ? `${diagnostic.file.fileName}:${diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start).line + 1}`
+      diagnostic.fileName && diagnostic.startPosition
+        ? `${diagnostic.fileName}:${diagnostic.startPosition.line + 1}`
         : undefined;
-    ctx.findings.push({ check: "typecheck", level: "error", message, at });
+    ctx.findings.push({ check: "typecheck", level: "error", message: diagnostic.text, at });
   }
   const matched = new Map<string, Matched>();
   for (const concept of model.concepts.values()) {
@@ -375,4 +370,24 @@ export const runChecks = (model: Model, files: string[]): Finding[] => {
   for (const tc of model.types.values()) checkTypeConcept(ctx, tc, matched);
   checkSwitches(ctx, matched);
   return ctx.findings;
+};
+
+export const runChecks = (model: Model, files: string[]): Finding[] => {
+  const api = new ts.API();
+  try {
+    return checkProgram(
+      model,
+      api.createProgram(files, {
+        strict: true,
+        noEmit: true,
+        target: ts.ScriptTarget.ES2022,
+        module: ts.ModuleKind.NodeNext,
+        moduleResolution: ts.ModuleResolutionKind.NodeNext,
+        allowImportingTsExtensions: true,
+        skipLibCheck: true,
+      }),
+    );
+  } finally {
+    api.close();
+  }
 };
