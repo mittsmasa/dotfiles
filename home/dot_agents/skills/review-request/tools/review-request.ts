@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 
 import type { Check, CheckResult } from '../../../mods/pr-review-inbox/hooks/profile'
 import type { Review } from '../../../mods/pr-review-inbox/types'
-import { blockReason, conversationFromRest, historyFromRest, replyOf, requestedNumbers, VIEWPOINTS, withoutSecrets } from './core.ts'
+import { blockReason, checkEnv, conversationFromRest, historyFromRest, replyOf, requestedNumbers, VIEWPOINTS } from './core.ts'
 import { posting, profile, reviews } from './mod.ts'
 
 const USAGE = `使い方:
@@ -145,7 +145,7 @@ async function runChecks(files: readonly string[], worktree: string, scanDir: st
     if (link?.isFile() && real?.startsWith(`${worktree}/`)) targets.push(real)
   }
   const plan = profile.checksToRun(CHECKS, targets.length)
-  const env = withoutSecrets(process.env)
+  const env = checkEnv(process.env)
   const needsOxlint = (check: Check) => check.name !== 'secure-scan'
   const oxlint = plan.run.some(needsOxlint) ? await installOxlint(toolsDir, env) : undefined
   if (oxlint && 'bin' in oxlint) env.PATH = [oxlint.bin, env.PATH].filter(Boolean).join(delimiter)
@@ -231,8 +231,11 @@ async function prepare(key: string, clone: string, isAny: boolean) {
   if (conversation === undefined) skipped.push('PR の会話と CI の結果（読めない）')
   else if (conversation !== null) await writeFile(at('conversation.json'), conversation)
 
-  const viewpoints = await profile.resolveViewpoints(VIEWPOINTS.map(path => `${SKILLS}/${path}`), viewpointFs)
-  if (viewpoints.files.length === 0) stop('観点のファイルが見つかりません')
+  const wanted = VIEWPOINTS.map(path => `${SKILLS}/${path}`)
+  const viewpoints = await profile.resolveViewpoints(wanted, viewpointFs)
+  // 観点が欠けたまま「指摘なし」になると、見ていないのに承認してしまう。
+  const missing = wanted.filter(path => !profile.isGlob(path) && !viewpoints.files.includes(path))
+  if (missing.length > 0 || viewpoints.warnings.length > 0) stop(`観点のファイルがそろっていません: ${[...missing, ...viewpoints.warnings].join(' / ')}`)
   const prompt = reviews.reviewerPrompt({
     key,
     headSha: sha,
@@ -305,6 +308,7 @@ async function finish(dirArg: string, isPost: boolean) {
       `対象: ${review.key} ${review.headSha.slice(0, 7)}`,
       `返答: ${reply.event}${reply.held === undefined ? '' : `（要確認: ${reply.held}）`}`,
       `指摘: ${reviews.countsText(review.findings) || 'なし'}`,
+      `省いたもの: ${review.skipped.join(' / ') || 'なし'}`,
     ].join('\n'),
   )
 
@@ -321,6 +325,8 @@ async function finish(dirArg: string, isPost: boolean) {
     if (sent.exitCode !== 0) stop(`投稿に失敗しました。届いているかもしれないので、PR を確かめてください: ${sent.error ?? firstLine(sent.stderr)}`)
     console.log(`投稿しました: ${posting.postedUrlOf(sent.stdout) ?? '（URL を読めない）'}`)
   }
+  // PR の影響を受けうる文章なので、投稿が済んでから出す。
+  if (review.humanReview.length > 0) console.log(['人が見るべき点（下読み役の文章）:', ...review.humanReview.map(one => `- ${one}`)].join('\n'))
   await git(clone, 'worktree', 'remove', '--force', at('worktree'))
 }
 

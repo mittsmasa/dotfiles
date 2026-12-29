@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
 import type { Finding, Review } from '../../../mods/pr-review-inbox/types'
-import { blockReason, conversationFromRest, historyFromRest, replyOf, requestedNumbers, withoutSecrets } from './core.ts'
+import { blockReason, checkEnv, conversationFromRest, historyFromRest, replyOf, requestedNumbers } from './core.ts'
 import { posting, reviews } from './mod.ts'
 
 const SHA = 'a'.repeat(40)
@@ -162,7 +162,7 @@ test('投稿の中身は、差分にある行だけを行コメントにする',
 })
 
 test('check に認証情報を渡さない', () => {
-  assert.deepEqual(withoutSecrets({ PATH: '/bin', GH_TOKEN: 'x', NODE_AUTH_TOKEN: 'x', AWS_SECRET_ACCESS_KEY: 'x', HTTPS_PROXY: 'p' }), {
+  assert.deepEqual(checkEnv({ PATH: '/bin', GH_TOKEN: 'x', GH_PAT: 'x', DATABASE_URL: 'x', HTTPS_PROXY: 'p' }), {
     PATH: '/bin',
     HTTPS_PROXY: 'p',
   })

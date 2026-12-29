@@ -120,12 +120,12 @@ export function requestedNumbers(search: unknown): number[] | undefined {
   return search.items.filter(isRecord).flatMap(one => (typeof one.number === 'number' ? [one.number] : []))
 }
 
-/** 第三者のコードや check に渡す環境変数。認証情報らしい名前のものを除く。 */
-export function withoutSecrets(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
+const CHECK_ENV = /^(?:PATH|HOME|TMPDIR|LANG|LC_ALL|(?:https?|no|all)_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_(?:FILE|DIR)|npm_config_(?:registry|cache|cafile))$/i
+
+/** check と npm に渡す環境変数。動かすのに要る名前だけを通し、認証情報を渡さない。 */
+export function checkEnv(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(env).filter(
-      (entry): entry is [string, string] => entry[1] !== undefined && !/token|secret|passw|credential|auth|api_?key|private_?key/i.test(entry[0]),
-    ),
+    Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined && CHECK_ENV.test(entry[0])),
   )
 }
 
