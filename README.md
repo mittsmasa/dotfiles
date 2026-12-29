@@ -71,5 +71,6 @@ Claude のクラウドセッションと Projects のスレッドは `~/.claude`
 
 - `home/.claude-plugin/plugin.json` が、`home/` にある実体を直接指す。クラウドに足す skill や hook はここに書く
 - `.` で始まる名前なので、chezmoi はホームに展開しない
+- `skills/review-request` は、PR のレビュー依頼をクラウドのタスクで下読みして返答する。判定のコードは `mods/pr-review-inbox` のものを使う
 - プラグインでは chezmoi の接頭辞（`dot_`、`executable_`）が外れない。skill に入れるファイルには接頭辞を使わない
 - 手元では `~/.claude` の設定が効くので、二重に動かないよう `cloud-kit@synced` を無効にしている

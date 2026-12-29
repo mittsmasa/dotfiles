@@ -8,12 +8,16 @@
     "./dot_agents/skills/grilling",
     "./dot_agents/skills/how",
     "./dot_agents/skills/interface-design",
+    "./dot_agents/skills/review-request",
     "./dot_agents/skills/secure-dev",
     "./dot_agents/skills/teach",
     "./dot_agents/skills/testable-design",
     "./dot_agents/skills/ui-principles",
     "./dot_agents/skills/unslop",
     "./dot_agents/skills/why"
+  ],
+  "agents": [
+    "./dot_agents/agents/pr-reviewer.md"
   ],
   "hooks": {
     "UserPromptSubmit": [
@@ -77,6 +81,15 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/dot_claude/scripts/executable_npx-redirect-hook.sh\"",
             "if": "Bash(npx *)"
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "input=$(cat); case \"$input\" in *pr-reviewer*) printf '%s' \"$input\" | node \"${CLAUDE_PLUGIN_ROOT}/dot_agents/skills/review-request/tools/guard.ts\" || exit 2 ;; esac"
           }
         ]
       }
