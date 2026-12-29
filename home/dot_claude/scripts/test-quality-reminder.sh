@@ -36,7 +36,7 @@ is_test_file "$FILE_PATH" || exit 0
 # スラッシュコマンド起動（<command-name>/testable-design</command-name>）か Skill ツール起動の痕跡があればロード済み
 # transcript が読めないときは未ロード扱いにする
 if [ -n "$TRANSCRIPT" ] \
-   && grep -qE 'command-name>/?testable-design<|"skill": ?"testable-design"' "$TRANSCRIPT" 2>/dev/null; then
+   && grep -qE 'command-name>/?([a-z-]+:)?testable-design<|"skill": ?"([a-z-]+:)?testable-design"' "$TRANSCRIPT" 2>/dev/null; then
   exit 0
 fi
 

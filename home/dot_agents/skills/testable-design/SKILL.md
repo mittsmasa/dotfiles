@@ -27,7 +27,7 @@ JS / TS のプロジェクトでこの skill を呼び出したら、コード�
    - 出力先に `oxlint.json` と `candidates.json` があり、`args` の中身が今回の `<root>` と `[paths...]` と一致し、それより新しいソースが対象に無い
 3. **未実行なら走らせる**: 二つを続けて実行し、出力先に残す
 
-出力先は、git リポジトリ内なら `$(git rev-parse --show-toplevel)/.workflow/testable-scan/`（`.workflow` はグローバル gitignore 済み）、外なら `$TMPDIR/testable-scan/`。
+出力先は、git リポジトリ内なら `$(git rev-parse --show-toplevel)/.workflow/testable-scan/`（`.workflow` はグローバル gitignore 済み）、外なら `$TMPDIR/testable-scan/`。`<skill-dir>` は、この SKILL.md があるディレクトリに読み替える。
 
 ```bash
 out="$(git rev-parse --show-toplevel)/.workflow/testable-scan"
@@ -40,8 +40,8 @@ elif [ -f "$out/oxlint.json" ] && [ -f "$out/candidates.json" ] && [ "$(cat "$ou
   echo "testable-scan: 実行済み ($out)"
 else
   rm -f "$out/args" && mkdir -p "$out" \
-    && (cd <root> && oxlint -c ~/.agents/skills/testable-design/tools/oxlintrc.json -f json <paths...> > "$out/oxlint.json") \
-    && node ~/.agents/skills/testable-design/tools/bin/testable-scan.ts <root> <paths...> --out "$out" [--exclude ...] \
+    && (cd <root> && oxlint -c <skill-dir>/tools/oxlintrc.json -f json <paths...> > "$out/oxlint.json") \
+    && node <skill-dir>/tools/bin/testable-scan.ts <root> <paths...> --out "$out" [--exclude ...] \
     && echo "$args" > "$out/args"
 fi
 ```
@@ -128,7 +128,7 @@ fi
 
 ## 機械チェック（JS / TS）
 
-構文から拾える症状と候補は、読む前にツールで洗い出す。走らせるタイミングと出力先は「呼び出したら最初に: 機械チェックを走らせる」。ツールはこの skill のディレクトリの `tools/` にある（実体は `~/.agents/skills/testable-design/tools/`。`~/.claude/skills/` からの symlink でも同じ）。使い方とコマンド例は `references/mechanical-checks.md` にあり、コマンド例は実体の絶対パスで書いてある。
+構文から拾える症状と候補は、読む前にツールで洗い出す。走らせるタイミングと出力先は「呼び出したら最初に: 機械チェックを走らせる」。ツールはこの skill のディレクトリの `tools/` にある。使い方とコマンド例は `references/mechanical-checks.md` にあり、コマンド例は実体の絶対パスで書いてある。
 
 - Oxlint のルール: モックの数と対象（`vi.mock` と、自前モジュールへの `vi.spyOn`）、アサーションの無いテスト、分岐の中の `expect`、コンポーネントの中の fetch・現在時刻・乱数・ストレージ、`useEffect` の数を報告する
 - `testable-scan`: テストから直接 import されていないロジック（テストからモック越しにしか届かないものを区別する）、テストと `play` の両方が import するコンポーネント、モックされているモジュール、story から届かないコンポーネント、層をまたいで同じ期待値を持つテストの組、同じ環境変数を読むファイルのグループ、循環 import、依存の向き（ディレクトリ名から推定した層の逆向きと、`--isolate` で指定した feature 間の import）を、候補として絞る

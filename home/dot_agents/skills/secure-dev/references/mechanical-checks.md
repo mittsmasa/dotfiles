@@ -1,6 +1,6 @@
 # 機械チェック
 
-secure-dev の確認項目のうち、ファイルの中身から拾えるものを、ツールで先に洗い出すための手順。ツールは `~/.agents/skills/secure-dev/tools/` にある。
+secure-dev の確認項目のうち、ファイルの中身から拾えるものを、ツールで先に洗い出すための手順。ツールは `<skill-dir>/tools/` にある。`<skill-dir>` は、この skill の SKILL.md があるディレクトリに読み替える。
 
 ツールの役目は、読む範囲を狭めること。判定はしない。
 
@@ -21,7 +21,7 @@ secure-dev の確認項目のうち、ファイルの中身から拾えるもの
 ## 使い方
 
 ```bash
-node ~/.agents/skills/secure-dev/tools/bin/secure-scan.ts <root> [paths...] --out <dir>
+node <skill-dir>/tools/bin/secure-scan.ts <root> [paths...] --out <dir>
 ```
 
 | 引数 | 意味 |

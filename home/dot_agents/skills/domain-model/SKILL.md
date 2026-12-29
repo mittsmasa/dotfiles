@@ -21,10 +21,10 @@ description: アプリが扱う概念を、YAML の概念モデル（model.yaml�
 1. **範囲を 1 領域に絞る。** アプリ全体を一度に書かない。候補の領域を並べ、どこから始めるかを聞く。全体を書くと、形や軸の判断が浅いまま概念だけが並ぶ。
 2. **task dir に下書きする。** `research.md`（拾った候補と判断の記録）、`model.yaml`、`schema.sql` を task dir に置く。合意してから正本の場所へ移す。
 3. **判断は 1 つずつ聞く。** 形か、タイプか、軸か。概念を分けるか、1 つにするか。選択肢ごとに YAML の抜粋を並べ、良いところと気になるところを書いてから聞く。推奨があれば理由を一文添える。
-4. **読めることと DDL を確かめる。** YAML を書き換えるたびに、次の 2 つを流す。
+4. **読めることと DDL を確かめる。** YAML を書き換えるたびに、次の 2 つを流す。`<skill-dir>` は、この SKILL.md があるディレクトリに読み替える。
 
    ```sh
-   cd ~/.agents/skills/domain-model
+   cd <skill-dir>
    node -e "import('./scripts/model.ts').then(m => m.loadModel('<task dir>/model.yaml'))"
    node scripts/sql.ts --model <task dir>/model.yaml > <task dir>/schema.sql
    ```
@@ -75,7 +75,7 @@ description: アプリが扱う概念を、YAML の概念モデル（model.yaml�
 3. **実装する。** 下の「実装の約束」を守れば、型の書き方（素の TS、zod など）は自由です。
 4. **チェックを走らせる。**
    ```sh
-   node ~/.agents/skills/domain-model/scripts/check.ts --model path/to/model.yaml --src src/domain --src src/features
+   node <skill-dir>/scripts/check.ts --model path/to/model.yaml --src src/domain --src src/features
    ```
    `--src` は概念の型と、形で分岐するコードを含むディレクトリかファイルです。
 5. **直す。** `✗` が 0 になるまで 3〜4 を繰り返します。`·` は注記で、止まりません（例: planned の形が実装されたので YAML の `status` を外す）。
@@ -113,7 +113,7 @@ description: アプリが扱う概念を、YAML の概念モデル（model.yaml�
 `examples/` に授業と通知の 2 例があります。`good*` と `planned-implemented` は通り、`broken*` と `planned-unhandled` は止まります。各例の `schema.sql` は `sql.ts` の期待する出力で、`pnpm run examples` が一致を確かめます。DDL にできない YAML の例は `fixtures/broken-sql/` にあります。
 
 ```sh
-cd ~/.agents/skills/domain-model
+cd <skill-dir>
 pnpm install
 pnpm run examples
 ```

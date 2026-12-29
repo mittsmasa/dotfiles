@@ -1,6 +1,6 @@
 # 機械チェック
 
-JS / TS のプロジェクトで、この skill の観点のうち構文から拾えるものを、ツールで先に洗い出すための手順。ツールは `~/.agents/skills/testable-design/tools/` にある。
+JS / TS のプロジェクトで、この skill の観点のうち構文から拾えるものを、ツールで先に洗い出すための手順。ツールは `<skill-dir>/tools/` にある。`<skill-dir>` は、この skill の SKILL.md があるディレクトリに読み替える。
 
 ツールの役目は、読む範囲を狭めること。判定はしない。
 
@@ -26,7 +26,7 @@ npm の依存は要らない。`tools/node_modules` は、ツール自身のテ�
 プロジェクトの設定とは別の設定ファイルで実行する。プロジェクトの lint 設定は読まれず、変更もしない。
 
 ```bash
-oxlint -c ~/.agents/skills/testable-design/tools/oxlintrc.json <path>...
+oxlint -c <skill-dir>/tools/oxlintrc.json <path>...
 ```
 
 `<path>` に `..` は使えない。プロジェクトの中から相対パスで渡すか、絶対パスで渡す。機械で読むときは `-f json` を付ける。重さはすべて `warn` なので、報告があっても終了コードは 0 になる。
@@ -59,7 +59,7 @@ L2 の `<root>` と同じディレクトリから実行し、`<path>` には L2 
 ## L2: `testable-scan`
 
 ```bash
-node ~/.agents/skills/testable-design/tools/bin/testable-scan.ts <root> [paths...] --out <dir> [--exclude <glob>]... [--env-ignore <name>]... [--isolate <glob>]...
+node <skill-dir>/tools/bin/testable-scan.ts <root> [paths...] --out <dir> [--exclude <glob>]... [--env-ignore <name>]... [--isolate <glob>]...
 ```
 
 | 引数 | 意味 |

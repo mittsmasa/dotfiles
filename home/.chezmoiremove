@@ -6,3 +6,5 @@
 .agents/skills/domain-model/pnpm-lock.yaml
 .agents/skills/testable-design/tools/pnpm-workspace.yaml
 .agents/skills/testable-design/tools/pnpm-lock.yaml
+# 設定ファイルの名前から先頭のドットを外した
+.agents/skills/concise-japanese-writing/linter/.textlintrc.json

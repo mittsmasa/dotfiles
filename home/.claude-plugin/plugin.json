@@ -1,0 +1,64 @@
+{
+  "name": "cloud-kit",
+  "description": "dotfiles の skills と hooks のうち、クラウドのセッションでも使うもの",
+  "skills": [
+    "./dot_agents/skills/concise-japanese-writing",
+    "./dot_agents/skills/correct",
+    "./dot_agents/skills/domain-model",
+    "./dot_agents/skills/grilling",
+    "./dot_agents/skills/how",
+    "./dot_agents/skills/interface-design",
+    "./dot_agents/skills/secure-dev",
+    "./dot_agents/skills/teach",
+    "./dot_agents/skills/testable-design",
+    "./dot_agents/skills/ui-principles",
+    "./dot_agents/skills/unslop",
+    "./dot_agents/skills/why"
+  ],
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/dot_claude/scripts/executable_explain-style-reminder.sh\""
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/dot_claude/scripts/executable_concise-jp-reminder.sh\""
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/dot_claude/scripts/test-quality-reminder.sh\""
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/dot_claude/scripts/executable_separation-of-concerns-reminder.sh\""
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/dot_claude/scripts/executable_concise-jp-reminder.sh\"",
+            "if": "Bash(gh *)"
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/dot_claude/scripts/executable_npx-redirect-hook.sh\"",
+            "if": "Bash(npx *)"
+          }
+        ]
+      }
+    ]
+  }
+}
