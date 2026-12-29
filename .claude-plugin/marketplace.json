@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "cloud-kit",
-      "source": "./plugins/cloud-kit",
+      "source": "./home",
       "description": "クラウドのセッションでも使う skills と hooks"
     }
   ]

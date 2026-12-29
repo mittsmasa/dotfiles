@@ -27,10 +27,10 @@ description: "日本語を書くときと、人が書いた日本語を校閲す
 
 ## 機械チェック（textlint）
 
-同梱の `linter/lint.sh` で、誤植、表記、中黒、ダッシュ、一文の長さなどを検査する。
+同梱の `linter/lint.sh` で、誤植、表記、中黒、ダッシュ、一文の長さなどを検査する。`<skill-dir>` は、この SKILL.md があるディレクトリに読み替える。
 
 ```bash
-~/.agents/skills/concise-japanese-writing/linter/lint.sh <file>
+bash <skill-dir>/linter/lint.sh <file>
 ```
 
 - **第三者が読む日本語のファイル（.md / .mdx）を書いたら、書いたあとに流す**。error は直す。warning（一文の長さ、読点の数、助詞の重なり、冗長表現）は読んで判断する

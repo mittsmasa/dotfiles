@@ -67,9 +67,9 @@ git push
 ## クラウド用プラグイン（cloud-kit）
 
 Claude のクラウドセッションと Projects のスレッドは `~/.claude` を読まない。
-クラウドでも使う skills と hooks を `plugins/cloud-kit` にまとめ、このリポジトリをマーケットプレイスとして claude.ai に追加して使う。
+クラウドでも使う skills と hooks は、このリポジトリをマーケットプレイスとして claude.ai に追加して使う。
 
-- 正本は `home/` 側。`plugins/` は生成物なので直接編集しない
-- skill や hook を変えたら `node scripts/build-cloud-plugin.mjs` を流して一緒にコミットする
-- `--check` を付けると、生成物が古くなっていないかだけを確かめる
+- `home/.claude-plugin/plugin.json` が、`home/` にある実体を直接指す。クラウドに足す skill や hook はここに書く
+- `.` で始まる名前なので、chezmoi はホームに展開しない
+- プラグインでは chezmoi の接頭辞（`dot_`、`executable_`）が外れない。skill に入れるファイルには接頭辞を使わない
 - 手元では `~/.claude` の設定が効くので、二重に動かないよう `cloud-kit@synced` を無効にしている

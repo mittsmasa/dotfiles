@@ -18,12 +18,12 @@ description: "ソフトウェア開発で、第三者のコードを取り込む
 
 ## 呼び出したら最初に: 機械チェックを走らせる
 
-ファイルを書く・直す・レビューする作業でこの skill を呼び出したら、ファイルを読む前に `secure-scan` を走らせる。この会話で同じ対象に走らせ、その後に対象のファイルを変えていなければ、走らせずに前回の `findings.json` を読む。
+ファイルを書く・直す・レビューする作業でこの skill を呼び出したら、ファイルを読む前に `secure-scan` を走らせる。この会話で同じ対象に走らせ、その後に対象のファイルを変えていなければ、走らせずに前回の `findings.json` を読む。`<skill-dir>` は、この SKILL.md があるディレクトリに読み替える。
 
 ```bash
 if root="$(git rev-parse --show-toplevel 2>/dev/null)"; then out="$root/.workflow/secure-scan"; else root="$PWD"; out="$TMPDIR/secure-scan"; fi
 if node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 24 ? 1 : 0)'; then
-  node ~/.agents/skills/secure-dev/tools/bin/secure-scan.ts "$root" [paths...] --out "$out"
+  node <skill-dir>/tools/bin/secure-scan.ts "$root" [paths...] --out "$out"
 else
   echo "secure-scan: Node 24 未満なので省く"
 fi

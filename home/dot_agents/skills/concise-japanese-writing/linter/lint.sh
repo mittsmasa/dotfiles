@@ -9,6 +9,6 @@ if [ ! -x "$SCRIPT_DIR/node_modules/.bin/textlint" ]; then
   exit 2
 fi
 exec "$SCRIPT_DIR/node_modules/.bin/textlint" \
-  --config "$SCRIPT_DIR/.textlintrc.json" \
+  --config "$SCRIPT_DIR/textlintrc.json" \
   --rules-base-directory "$SCRIPT_DIR/node_modules" \
   "$@"
