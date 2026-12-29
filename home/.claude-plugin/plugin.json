@@ -26,6 +26,27 @@
         ]
       }
     ],
+    "UserPromptExpansion": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/dot_claude/scripts/executable_skill-loaded-marker.sh\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/dot_claude/scripts/executable_skill-loaded-marker.sh\""
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Write|Edit|MultiEdit|NotebookEdit",
@@ -49,7 +70,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/dot_claude/scripts/executable_concise-jp-reminder.sh\"",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/dot_claude/scripts/executable_concise-jp-reminder.sh\" --gh-api",
             "if": "Bash(gh *)"
           },
           {
