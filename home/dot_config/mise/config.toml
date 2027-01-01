@@ -1,6 +1,6 @@
 [tools]
 node = "26.15.1"
-pnpm = "12.30.1"
+pnpm = "12.31.0"
 starship = "1.28.1"
 "npm:@playwright/cli" = "0.1.27"
 "npm:oxlint" = "1.99.0"
