@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
 import type { Finding, Review } from '../../../mods/pr-review-inbox/types'
-import { blockReason, checkEnv, conversationFromRest, historyFromRest, replyOf, requestedNumbers } from './core.ts'
+import { blockReason, checkEnv, conversationFromRest, descriptionFromRest, historyFromRest, replyOf, requestedNumbers, viewpointGap } from './core.ts'
 import { posting, reviews } from './mod.ts'
 
 const SHA = 'a'.repeat(40)
@@ -47,36 +47,66 @@ const myReview = { user: { login: ME }, state: 'CHANGES_REQUESTED', submitted_at
 const myComment = { id: 11, user: { login: ME }, path: 'src/a.ts', line: 3, original_line: 3, body: '例外になります' }
 
 describe('返答の種類', () => {
-  test('指摘なしは承認する', () => assert.equal(replyOf(reviewed([])).event, 'APPROVE'))
-  test('suggestion だけなら承認する', () => assert.equal(replyOf(reviewed([{ severity: 'suggestion' }])).event, 'APPROVE'))
+  test('指摘なしは承認する', () => assert.equal(replyOf(reviewed([]), undefined).event, 'APPROVE'))
+  test('suggestion だけなら承認する', () => assert.equal(replyOf(reviewed([{ severity: 'suggestion' }]), undefined).event, 'APPROVE'))
   test('recommended があればコメントする', () => {
-    const reply = replyOf(reviewed([{ severity: 'recommended' }]))
+    const reply = replyOf(reviewed([{ severity: 'recommended' }]), undefined)
     assert.equal(reply.event, 'COMMENT')
     assert.equal(reply.held, undefined)
   })
-  test('blocker があれば変更を求める', () => assert.equal(replyOf(reviewed([{ severity: 'blocker' }])).event, 'REQUEST_CHANGES'))
+  test('blocker があれば変更を求める', () => assert.equal(replyOf(reviewed([{ severity: 'blocker' }]), undefined).event, 'REQUEST_CHANGES'))
 
   test('要確認の指摘は、blocker でも理由を添えたコメントにする', () => {
-    const reply = replyOf(reviewed([{ severity: 'blocker', isUnsure: true }]))
+    const reply = replyOf(reviewed([{ severity: 'blocker', isUnsure: true }]), undefined)
     assert.equal(reply.event, 'COMMENT')
     assert.equal(reply.lead, 'AI自動レビュー（要確認: 要確認の指摘がある）')
   })
   test('一部しか読めない結果は承認しない', () => {
-    const reply = replyOf(reviewed([{ severity: 'suggestion' }, { reason: '' }]))
+    const reply = replyOf(reviewed([{ severity: 'suggestion' }, { reason: '' }]), undefined)
     assert.equal(reply.event, 'COMMENT')
     assert.match(reply.lead, /要確認/)
   })
   test('前回のレビューを読めなければ承認しない', () => {
     assert.equal(historyFromRest(ME, undefined, []), undefined)
     assert.equal(historyFromRest(ME, [], undefined), undefined)
-    assert.equal(replyOf(reviewed([], { isHistoryUnread: true })).event, 'COMMENT')
+    assert.equal(replyOf(reviewed([], { isHistoryUnread: true }), undefined).event, 'COMMENT')
   })
   test('前回の指摘は、下読みが対応済みとしたときだけ済みとみなす', () => {
     const history = historyFromRest(ME, [myReview], [myComment]) ?? undefined
-    assert.equal(replyOf(reviewed([], { history })).event, 'COMMENT')
-    assert.equal(replyOf(reviewed([], { history }, { followups: [{ id: '11', state: 'open', note: '' }] })).event, 'COMMENT')
-    assert.equal(replyOf(reviewed([], { history }, { followups: [{ id: '11', state: 'addressed', note: '' }] })).event, 'APPROVE')
+    assert.equal(replyOf(reviewed([], { history }), undefined).event, 'COMMENT')
+    assert.equal(replyOf(reviewed([], { history }, { followups: [{ id: '11', state: 'open', note: '' }] }), undefined).event, 'COMMENT')
+    assert.equal(replyOf(reviewed([], { history }, { followups: [{ id: '11', state: 'addressed', note: '' }] }), undefined).event, 'APPROVE')
   })
+})
+
+describe('読めていない観点', () => {
+  const read = [
+    '/skills/testable-design/SKILL.md',
+    '/skills/testable-design/references/mechanical-checks.md',
+    '/skills/secure-dev/SKILL.md',
+    '/skills/secure-dev/references/mechanical-checks.md',
+  ]
+  const unread = '/skills/ui-principles/SKILL.md'
+
+  test('必ず読む観点を読めていれば、ほかを開いていなくても問題にしない', () => {
+    assert.equal(viewpointGap({ viewpointsRead: read, viewpointsFailed: [] }), undefined)
+  })
+  const gaps: [string, unknown][] = [
+    ['必ず読む観点が 1 つ欠けている', { viewpointsRead: read.slice(1), viewpointsFailed: [] }],
+    ['開こうとして読めなかった観点がある', { viewpointsRead: read, viewpointsFailed: [unread] }],
+    ['読めたかどうかの申告がない', { viewpointsRead: read }],
+    ['申告の形が違う', { viewpointsRead: read, viewpointsFailed: 'なし' }],
+  ]
+  test('観点が欠けていても、blocker があれば変更を求める', () => {
+    assert.equal(replyOf(reviewed([{ severity: 'blocker' }]), viewpointGap({})).event, 'REQUEST_CHANGES')
+  })
+  for (const [name, json] of gaps) {
+    test(`${name}なら、指摘なしでも承認しない`, () => {
+      const reply = replyOf(reviewed([]), viewpointGap(json))
+      assert.equal(reply.event, 'COMMENT')
+      assert.match(reply.lead, /要確認: .*観点/)
+    })
+  }
 })
 
 describe('前回のレビュー', () => {
@@ -111,6 +141,21 @@ describe('会話と CI', () => {
   test('一つでも取れなければ読めない扱いにする', () => {
     assert.equal(conversationFromRest({ comments: [], reviews: [], checkRuns: undefined, statuses: [] }), undefined)
   })
+})
+
+describe('タイトルと本文', () => {
+  const read = (pull: unknown) => JSON.parse(descriptionFromRest(pull) ?? 'null')
+
+  test('作者が書いたとおりに渡す', () => {
+    const { title, body, isBodyCut } = read({ title: '余白を詰める', body: '## 目的\n一覧を見やすくする' })
+    assert.deepEqual({ title, body, isBodyCut }, { title: '余白を詰める', body: '## 目的\n一覧を見やすくする', isBodyCut: false })
+  })
+  test('本文が無い PR は、空の本文として渡す', () => assert.equal(read({ title: '余白を詰める', body: null }).body, ''))
+  test('長い本文は切って、切ったことを伝える', () => {
+    const { body, isBodyCut } = read({ title: '余白を詰める', body: 'あ'.repeat(10_001) })
+    assert.deepEqual([body.length, isBodyCut], [10_000, true])
+  })
+  test('PR を読めなければ渡さない', () => assert.equal(descriptionFromRest(undefined), undefined))
 })
 
 describe('投稿前の確認', () => {
@@ -153,7 +198,7 @@ test('投稿の中身は、差分にある行だけを行コメントにする',
     { severity: 'blocker', file: 'src/a.ts', line: 2, comment: '行の指摘' },
     { severity: 'recommended', file: 'src/a.ts', line: 90, comment: '差分の外' },
   ])
-  const { event, lead } = replyOf(review)
+  const { event, lead } = replyOf(review, undefined)
   const payload = posting.buildReviewPayload(review, posting.parseDiffLines(diff), event, lead, posting.parseLeftLines(diff))
   assert.equal(payload.commit_id, SHA)
   assert.equal(payload.event, 'REQUEST_CHANGES')
