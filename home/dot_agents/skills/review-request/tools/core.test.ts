@@ -47,35 +47,35 @@ const myReview = { user: { login: ME }, state: 'CHANGES_REQUESTED', submitted_at
 const myComment = { id: 11, user: { login: ME }, path: 'src/a.ts', line: 3, original_line: 3, body: '例外になります' }
 
 describe('返答の種類', () => {
-  test('指摘なしは承認する', () => assert.equal(replyOf(reviewed([])).event, 'APPROVE'))
-  test('suggestion だけなら承認する', () => assert.equal(replyOf(reviewed([{ severity: 'suggestion' }])).event, 'APPROVE'))
+  test('指摘なしは承認する', () => assert.equal(replyOf(reviewed([]), undefined).event, 'APPROVE'))
+  test('suggestion だけなら承認する', () => assert.equal(replyOf(reviewed([{ severity: 'suggestion' }]), undefined).event, 'APPROVE'))
   test('recommended があればコメントする', () => {
-    const reply = replyOf(reviewed([{ severity: 'recommended' }]))
+    const reply = replyOf(reviewed([{ severity: 'recommended' }]), undefined)
     assert.equal(reply.event, 'COMMENT')
     assert.equal(reply.held, undefined)
   })
-  test('blocker があれば変更を求める', () => assert.equal(replyOf(reviewed([{ severity: 'blocker' }])).event, 'REQUEST_CHANGES'))
+  test('blocker があれば変更を求める', () => assert.equal(replyOf(reviewed([{ severity: 'blocker' }]), undefined).event, 'REQUEST_CHANGES'))
 
   test('要確認の指摘は、blocker でも理由を添えたコメントにする', () => {
-    const reply = replyOf(reviewed([{ severity: 'blocker', isUnsure: true }]))
+    const reply = replyOf(reviewed([{ severity: 'blocker', isUnsure: true }]), undefined)
     assert.equal(reply.event, 'COMMENT')
     assert.equal(reply.lead, 'AI自動レビュー（要確認: 要確認の指摘がある）')
   })
   test('一部しか読めない結果は承認しない', () => {
-    const reply = replyOf(reviewed([{ severity: 'suggestion' }, { reason: '' }]))
+    const reply = replyOf(reviewed([{ severity: 'suggestion' }, { reason: '' }]), undefined)
     assert.equal(reply.event, 'COMMENT')
     assert.match(reply.lead, /要確認/)
   })
   test('前回のレビューを読めなければ承認しない', () => {
     assert.equal(historyFromRest(ME, undefined, []), undefined)
     assert.equal(historyFromRest(ME, [], undefined), undefined)
-    assert.equal(replyOf(reviewed([], { isHistoryUnread: true })).event, 'COMMENT')
+    assert.equal(replyOf(reviewed([], { isHistoryUnread: true }), undefined).event, 'COMMENT')
   })
   test('前回の指摘は、下読みが対応済みとしたときだけ済みとみなす', () => {
     const history = historyFromRest(ME, [myReview], [myComment]) ?? undefined
-    assert.equal(replyOf(reviewed([], { history })).event, 'COMMENT')
-    assert.equal(replyOf(reviewed([], { history }, { followups: [{ id: '11', state: 'open', note: '' }] })).event, 'COMMENT')
-    assert.equal(replyOf(reviewed([], { history }, { followups: [{ id: '11', state: 'addressed', note: '' }] })).event, 'APPROVE')
+    assert.equal(replyOf(reviewed([], { history }), undefined).event, 'COMMENT')
+    assert.equal(replyOf(reviewed([], { history }, { followups: [{ id: '11', state: 'open', note: '' }] }), undefined).event, 'COMMENT')
+    assert.equal(replyOf(reviewed([], { history }, { followups: [{ id: '11', state: 'addressed', note: '' }] }), undefined).event, 'APPROVE')
   })
 })
 
@@ -97,6 +97,9 @@ describe('読めていない観点', () => {
     ['読めたかどうかの申告がない', { viewpointsRead: read }],
     ['申告の形が違う', { viewpointsRead: read, viewpointsFailed: 'なし' }],
   ]
+  test('観点が欠けていても、blocker があれば変更を求める', () => {
+    assert.equal(replyOf(reviewed([{ severity: 'blocker' }]), viewpointGap({})).event, 'REQUEST_CHANGES')
+  })
   for (const [name, json] of gaps) {
     test(`${name}なら、指摘なしでも承認しない`, () => {
       const reply = replyOf(reviewed([]), viewpointGap(json))
@@ -195,7 +198,7 @@ test('投稿の中身は、差分にある行だけを行コメントにする',
     { severity: 'blocker', file: 'src/a.ts', line: 2, comment: '行の指摘' },
     { severity: 'recommended', file: 'src/a.ts', line: 90, comment: '差分の外' },
   ])
-  const { event, lead } = replyOf(review)
+  const { event, lead } = replyOf(review, undefined)
   const payload = posting.buildReviewPayload(review, posting.parseDiffLines(diff), event, lead, posting.parseLeftLines(diff))
   assert.equal(payload.commit_id, SHA)
   assert.equal(payload.event, 'REQUEST_CHANGES')

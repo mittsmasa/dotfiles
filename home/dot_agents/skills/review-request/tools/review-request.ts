@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import type { Check, CheckResult } from '../../../mods/pr-review-inbox/hooks/profile'
 import type { Review } from '../../../mods/pr-review-inbox/types'
 import {
+  ALWAYS_READ,
   blockReason,
   checkEnv,
   conversationFromRest,
@@ -247,7 +248,7 @@ async function prepare(key: string, clone: string, isAny: boolean) {
   if (description === undefined) skipped.push('PR のタイトルと本文（読めない）')
   else await writeFile(at('description.json'), description)
 
-  const wanted = VIEWPOINTS.map(path => `${SKILLS}/${path}`)
+  const wanted = [...new Set([...VIEWPOINTS, ...ALWAYS_READ])].map(path => `${SKILLS}/${path}`)
   const viewpoints = await profile.resolveViewpoints(wanted, viewpointFs)
   // 観点が欠けたまま「指摘なし」になると、見ていないのに承認してしまう。
   const missing = wanted.filter(path => !profile.isGlob(path) && !viewpoints.files.includes(path))

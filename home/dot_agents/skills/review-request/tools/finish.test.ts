@@ -7,6 +7,8 @@ import { delimiter, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { ALWAYS_READ } from './core.ts'
+
 const SCRIPT = fileURLToPath(new URL('./review-request.ts', import.meta.url))
 const SHA = 'a'.repeat(40)
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'finish-test-')))
@@ -76,10 +78,18 @@ test('--post を付けると 1 回だけ送り、省いたものと人が見る�
   assert.match(ran.stdout, /画面を見てほしい/)
 })
 
+const eventOf = (dir: string) => JSON.parse(readFileSync(join(dir, 'payload.json'), 'utf8')).event
+
+test('必ず読む観点を読めていて、指摘がなければ承認する', () => {
+  const dir = prepared({ findings: [], viewpointsRead: ALWAYS_READ.map(path => `/skills/${path}`), viewpointsFailed: [] })
+  assert.equal(finish(dir, []).code, 0)
+  assert.equal(eventOf(dir), 'APPROVE')
+})
+
 test('観点を読めたと書いていない結果では承認しない', () => {
   const dir = prepared()
   assert.equal(finish(dir, []).code, 0)
-  assert.equal(JSON.parse(readFileSync(join(dir, 'payload.json'), 'utf8')).event, 'COMMENT')
+  assert.equal(eventOf(dir), 'COMMENT')
 })
 
 test('下読みのあとに push されていれば送らない', () => {

@@ -101,7 +101,8 @@ export const descriptionGuide = (path: string) =>
     '- Compare what the description says the change does with what the diff does.',
     '- Something it says is done but the diff does not do, or a change to behaviour or to a public API that it',
     '  does not mention, is a finding: source "behavior", recommended unless the severity rules make it heavier,',
-    '  on the changed line closest to it. Set isUnsure when the code alone does not settle it.',
+    '  on the changed line closest to it. It needs no path that breaks: name the statement and what the code does',
+    '  instead. Set isUnsure when the code alone does not settle it.',
     '- An intent it states does not excuse a defect. Still report what breaks.',
     '- A finding is about the code. When only the text is off (an outdated screenshot, a story or test count that',
     '  differs from the checks, a missing section), put it under humanReview.',
@@ -112,7 +113,7 @@ export const descriptionGuide = (path: string) =>
   ].join('\n')
 
 /** どの PR でも読む観点。ほかの観点は、変更に関係がなければ開かなくてよい（guide.md）。 */
-const ALWAYS_READ = [
+export const ALWAYS_READ = [
   'testable-design/SKILL.md',
   'testable-design/references/mechanical-checks.md',
   'secure-dev/SKILL.md',
@@ -141,10 +142,14 @@ export function viewpointGap(json: unknown): string | undefined {
   return failed.length > 0 || isMissing ? '読めていない観点がある' : undefined
 }
 
-/** 下読みの結果から決めた返答。決めきれないときは、理由を添えた COMMENT にする。`gap` は viewpointGap の結果。 */
-export function replyOf(review: Review, gap?: string): { event: ReviewEvent; lead: string; held?: string } {
+/**
+ * 下読みの結果から決めた返答。決めきれないときは、理由を添えた COMMENT にする。
+ * `gap` は viewpointGap の結果。観点が欠けていても、見つかった blocker は消えないので、変更を求める返答は弱めない。
+ */
+export function replyOf(review: Review, gap: string | undefined): { event: ReviewEvent; lead: string; held?: string } {
   const verdict = posting.autoReplyOf(review)
-  const decided = gap === undefined || 'held' in verdict ? verdict : { held: gap }
+  const isSettled = 'held' in verdict || verdict.event === 'REQUEST_CHANGES'
+  const decided = gap === undefined || isSettled ? verdict : { held: gap }
   if ('held' in decided) {
     return { event: 'COMMENT', lead: `${posting.AUTO_REPLY_LEAD}（要確認: ${decided.held}）`, held: decided.held }
   }
