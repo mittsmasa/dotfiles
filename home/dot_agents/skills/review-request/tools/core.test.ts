@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
 import type { Finding, Review } from '../../../mods/pr-review-inbox/types'
-import { blockReason, checkEnv, conversationFromRest, historyFromRest, replyOf, requestedNumbers } from './core.ts'
+import { blockReason, checkEnv, conversationFromRest, descriptionFromRest, historyFromRest, replyOf, requestedNumbers, viewpointGap } from './core.ts'
 import { posting, reviews } from './mod.ts'
 
 const SHA = 'a'.repeat(40)
@@ -79,6 +79,33 @@ describe('返答の種類', () => {
   })
 })
 
+describe('読めていない観点', () => {
+  const read = [
+    '/skills/testable-design/SKILL.md',
+    '/skills/testable-design/references/mechanical-checks.md',
+    '/skills/secure-dev/SKILL.md',
+    '/skills/secure-dev/references/mechanical-checks.md',
+  ]
+  const unread = '/skills/ui-principles/SKILL.md'
+
+  test('必ず読む観点を読めていれば、ほかを開いていなくても問題にしない', () => {
+    assert.equal(viewpointGap({ viewpointsRead: read, viewpointsFailed: [] }), undefined)
+  })
+  const gaps: [string, unknown][] = [
+    ['必ず読む観点が 1 つ欠けている', { viewpointsRead: read.slice(1), viewpointsFailed: [] }],
+    ['開こうとして読めなかった観点がある', { viewpointsRead: read, viewpointsFailed: [unread] }],
+    ['読めたかどうかの申告がない', { viewpointsRead: read }],
+    ['申告の形が違う', { viewpointsRead: read, viewpointsFailed: 'なし' }],
+  ]
+  for (const [name, json] of gaps) {
+    test(`${name}なら、指摘なしでも承認しない`, () => {
+      const reply = replyOf(reviewed([]), viewpointGap(json))
+      assert.equal(reply.event, 'COMMENT')
+      assert.match(reply.lead, /要確認: .*観点/)
+    })
+  }
+})
+
 describe('前回のレビュー', () => {
   test('他人のレビューだけなら、自分のレビューは無い', () => {
     assert.equal(historyFromRest(ME, [{ ...myReview, user: { login: 'other' } }], [{ ...myComment, user: { login: 'other' } }]), null)
@@ -111,6 +138,21 @@ describe('会話と CI', () => {
   test('一つでも取れなければ読めない扱いにする', () => {
     assert.equal(conversationFromRest({ comments: [], reviews: [], checkRuns: undefined, statuses: [] }), undefined)
   })
+})
+
+describe('タイトルと本文', () => {
+  const read = (pull: unknown) => JSON.parse(descriptionFromRest(pull) ?? 'null')
+
+  test('作者が書いたとおりに渡す', () => {
+    const { title, body, isBodyCut } = read({ title: '余白を詰める', body: '## 目的\n一覧を見やすくする' })
+    assert.deepEqual({ title, body, isBodyCut }, { title: '余白を詰める', body: '## 目的\n一覧を見やすくする', isBodyCut: false })
+  })
+  test('本文が無い PR は、空の本文として渡す', () => assert.equal(read({ title: '余白を詰める', body: null }).body, ''))
+  test('長い本文は切って、切ったことを伝える', () => {
+    const { body, isBodyCut } = read({ title: '余白を詰める', body: 'あ'.repeat(10_001) })
+    assert.deepEqual([body.length, isBodyCut], [10_000, true])
+  })
+  test('PR を読めなければ渡さない', () => assert.equal(descriptionFromRest(undefined), undefined))
 })
 
 describe('投稿前の確認', () => {

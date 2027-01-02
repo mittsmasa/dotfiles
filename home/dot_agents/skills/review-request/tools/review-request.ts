@@ -10,7 +10,19 @@ import { fileURLToPath } from 'node:url'
 
 import type { Check, CheckResult } from '../../../mods/pr-review-inbox/hooks/profile'
 import type { Review } from '../../../mods/pr-review-inbox/types'
-import { blockReason, checkEnv, conversationFromRest, historyFromRest, replyOf, requestedNumbers, VIEWPOINTS } from './core.ts'
+import {
+  blockReason,
+  checkEnv,
+  conversationFromRest,
+  descriptionFromRest,
+  descriptionGuide,
+  historyFromRest,
+  replyOf,
+  requestedNumbers,
+  VIEWPOINT_REPORT,
+  viewpointGap,
+  VIEWPOINTS,
+} from './core.ts'
 import { posting, profile, reviews } from './mod.ts'
 
 const USAGE = `使い方:
@@ -231,6 +243,10 @@ async function prepare(key: string, clone: string, isAny: boolean) {
   if (conversation === undefined) skipped.push('PR の会話と CI の結果（読めない）')
   else if (conversation !== null) await writeFile(at('conversation.json'), conversation)
 
+  const description = descriptionFromRest(pull)
+  if (description === undefined) skipped.push('PR のタイトルと本文（読めない）')
+  else await writeFile(at('description.json'), description)
+
   const wanted = VIEWPOINTS.map(path => `${SKILLS}/${path}`)
   const viewpoints = await profile.resolveViewpoints(wanted, viewpointFs)
   // 観点が欠けたまま「指摘なし」になると、見ていないのに承認してしまう。
@@ -250,7 +266,8 @@ async function prepare(key: string, clone: string, isAny: boolean) {
     ...(previous === undefined ? {} : { previousPath: at('previous.json') }),
     ...(conversation == null ? {} : { conversationPath: at('conversation.json') }),
   })
-  await writeFile(at('prompt.md'), [reviews.REVIEWER_SYSTEM, '---', prompt].join('\n\n'))
+  const purpose = description === undefined ? [] : [descriptionGuide(at('description.json'))]
+  await writeFile(at('prompt.md'), [reviews.REVIEWER_SYSTEM, '---', ...purpose, prompt, VIEWPOINT_REPORT].join('\n\n'))
 
   const meta: Meta = {
     clone,
@@ -300,7 +317,7 @@ async function finish(dirArg: string, isPost: boolean) {
     return stop(`投稿しません。下読みの結果を受理できません: ${accepted.kind === 'fail' ? accepted.reason : '対象と合わない'}`)
   }
   const { review } = accepted
-  const reply = replyOf(review)
+  const reply = replyOf(review, viewpointGap(json))
   const payload = posting.buildReviewPayload(review, posting.parseDiffLines(diff), reply.event, reply.lead, posting.parseLeftLines(diff))
   await writeFile(at('payload.json'), JSON.stringify(payload, null, 2))
   console.log(

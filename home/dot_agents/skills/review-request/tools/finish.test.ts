@@ -76,6 +76,12 @@ test('--post を付けると 1 回だけ送り、省いたものと人が見る�
   assert.match(ran.stdout, /画面を見てほしい/)
 })
 
+test('観点を読めたと書いていない結果では承認しない', () => {
+  const dir = prepared()
+  assert.equal(finish(dir, []).code, 0)
+  assert.equal(JSON.parse(readFileSync(join(dir, 'payload.json'), 'utf8')).event, 'COMMENT')
+})
+
 test('下読みのあとに push されていれば送らない', () => {
   const ran = finish(prepared(), ['--post'], { FAKE_HEAD: 'b'.repeat(40) })
   assert.equal(ran.code, 1)
